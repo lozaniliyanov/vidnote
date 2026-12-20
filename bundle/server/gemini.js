@@ -4,7 +4,7 @@
 import { request, RequestTimeout, ConnectionLost } from "./http.js";
 import { detail, mask } from "./mask.js";
 
-export const KINDS = Object.freeze(["limit", "busy", "gone", "not_free", "timeout", "item"]);
+export const KINDS = Object.freeze(["limit", "busy", "gone", "not_free", "timeout", "item", "recitation"]);
 const PROVIDER_TEXT = ["kept", "left_out"];
 
 const INTERACTIONS = "/v1beta/interactions";
@@ -14,6 +14,8 @@ const MODELS_PAGE = "/v1beta/models?pageSize=1000";
 const NEXT_MODEL_STATUSES = new Set([404, 408, 500, 503, 504]);
 // The codes by which a 200 that did not complete is read; any other leaves it an item.
 const INCOMPLETE_CODES = new Set(["service_unavailable", "not_found", "too_many_requests", "quota_exceeded"]);
+// The error code of a 400 by which Google blocks one model's answer: another model may answer the same request.
+const RECITATION = "recitation";
 const DEFAULT_RETRY_AFTER_MS = 60_000;
 const PACIFIC = "America/Los_Angeles";
 const KEY_SETTING = "gemini_api_key";
@@ -193,6 +195,7 @@ async function attempt(config, model, body, limitMs, providerText) {
   if (status === 401 || status === 403 || (status === 400 && error.apiKeyInvalid)) {
     return keyCheck(config, model, status, statusText, text, limitMs, made, line);
   }
+  if (status === 400 && error.code === RECITATION) return { failed: made("recitation", statusText, text), next: true };
   return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: line(statusText, text) } };
 }
 
@@ -245,8 +248,13 @@ export async function callModels(config, { order, parts, limitMs, providerText, 
     const status = result.answer ? "200" : result.failed ? result.failed.status : result.end.step === "key" ? "key refused" : "refused";
     config.log(mask(`attempt ${model}: ${status} in ${seconds} s`, config.key));
     if (result.answer) return { ok: true, ...result.answer, asked: model, seconds, attempts };
-    if (result.failed) attempts.push({ ...result.failed, seconds });
-    if (!result.next) return { ok: false, ...result.end, attempts };
+    if (!result.next) {
+      // AC-15: the end names the attempts made before the one that ended the call.
+      const text = endText(result.end.detail, attempts);
+      if (result.failed) attempts.push({ ...result.failed, seconds });
+      return { ok: false, step: result.end.step, detail: text, attempts };
+    }
+    attempts.push({ ...result.failed, seconds });
   }
   return { ok: false, step: "gemini", detail: failureText(attempts, providerText), attempts };
 }
@@ -258,11 +266,20 @@ const REASONS = {
   not_free: () => "not on the free tier",
   timeout: () => "too slow",
   item: () => "gave no answer",
+  recitation: () => "Google blocked its answer (recitation)",
 };
 
 function reason(attempt) {
   check(KINDS.includes(attempt.kind), `an attempt's kind must be one of ${KINDS.join(", ")}, got "${attempt.kind}"`);
   return REASONS[attempt.kind](attempt);
+}
+
+// AC-15: the text of the attempt that ended a call, then each attempt made before it with its reason in AC-29's
+// words. The text alone when no attempt came before it.
+function endText(ending, before) {
+  if (before.length === 0) return ending;
+  const lines = before.map((a) => `${a.model}: ${reason(a)}`).join("; ");
+  return `${ending}${ending.endsWith(".") ? "" : "."} Tried before it: ${lines}.`;
 }
 
 // AC-20: the records of a call's attempts for a tool's result, in the order made: the name asked, the result (the
@@ -275,7 +292,8 @@ export function attemptRecords(result) {
 }
 
 // The kinds whose model may answer a later call: a busy model, a spent count, a slow answer. A gone name, one not on
-// the free tier and an item give the same answer again, or their cause is not known (S-33).
+// the free tier and an item give the same answer again, or their cause is not known (S-33); whether a model whose
+// answer Google blocked answers a later call is not known either (S-34).
 const NOTICE_KINDS = ["busy", "limit", "timeout"];
 
 // AC-26: the one line that tells the user that a better model did not answer a call that answered: the failed names

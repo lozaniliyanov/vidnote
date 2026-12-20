@@ -179,6 +179,7 @@ test("absorb-addon-v1 AC-17: the verdict of a test call, one row each", async ()
     ["an answer without the word", [{ body: answer("m", "duck") }], "refused"],
     ["busy", [error(503, "service_unavailable", "x")], "undecided"],
     ["limit", [error(429, "too_many_requests", "per day")], "undecided"],
+    ["recitation", [error(400, "recitation", "x")], "undecided"],
     ["timeout", [{ delayMs: 1500, body: answer("m", "PELICAN") }], "undecided"],
     ["a refused key", [error(401, "authentication", "x")], "undecided", { status: 401, body: "" }],
   ];

@@ -45,8 +45,8 @@ function call(fake, order, { providerText = "kept", limitMs = 1000, onAttempt = 
   return callModels(config(fake, logs), { order, parts: PARTS, limitMs, providerText, onAttempt });
 }
 
-test("absorb-addon-v1 AC-15: the attempt kinds are a closed set of six", () => {
-  assert.deepEqual([...KINDS], ["limit", "busy", "gone", "not_free", "timeout", "item"]);
+test("absorb-addon-v1 AC-15: the attempt kinds are a closed set of seven", () => {
+  assert.deepEqual([...KINDS], ["limit", "busy", "gone", "not_free", "timeout", "item", "recitation"]);
   assert.ok(Object.isFrozen(KINDS));
 });
 
@@ -84,6 +84,7 @@ test("absorb-addon-v1 AC-15: the next model is taken after each failure that mov
     ["a lost connection", { drop: true }, "busy"],
     ["404", { status: 404, ...fixture("gemini-404.json") }, "gone"],
     ["429", { status: 429, ...fixture("gemini-429-rate-limit.json") }, "limit"],
+    ["400 recitation: Google blocked this model's answer", { status: 400, ...fixture("gemini-400-recitation.json") }, "recitation"],
     ["a passed limit", { delayMs: 800, body: answer("gemini-a") }, "timeout"],
     ["a 200 with no text (S-4)", { body: { ...answer("gemini-a", "  ") } }, "item"],
     ["a 200 that is not JSON (S-4)", { body: "<html>" }, "item"],
@@ -142,6 +143,36 @@ test("absorb-addon-v1 AC-15: the call ends with no other model after a 400, anot
       assert.equal(fake.requestsFor("POST", PATH).length, 1, what);
       assert.deepEqual(r.attempts.map((a) => [a.model, a.kind]), [["gemini-a", "item"]], what);
       if (probe) assert.equal(fake.requestsFor("GET", "/v1beta/models")[0].headers["x-goog-api-key"], KEY, what);
+    });
+  }
+});
+
+test("absorb-addon-v1 AC-15: a call that an attempt ends names the attempts before it, each with its reason; an ending first attempt adds nothing", async () => {
+  const daily = { status: 429, ...fixture("gemini-429-daily.json") };
+  const busy = { status: 503, body: error("service_unavailable", "x") };
+  const badRequest = { status: 400, ...fixture("gemini-400.json") };
+  const refused = { status: 403, ...fixture("gemini-403.json") };
+  const rows = [
+    ["an item after two failed attempts", [daily, busy, badRequest], null, "gemini",
+      "c: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: the daily count is spent; b: busy."],
+    ["an item after a blocked answer", [{ status: 400, ...fixture("gemini-400-recitation.json") }, badRequest], null, "gemini",
+      "b: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: Google blocked its answer (recitation)."],
+    ["the video refused with the key good, after a busy attempt", [busy, refused], { body: { models: [] } }, "gemini",
+      "Google cannot open the video: b answered 403 permission_denied, and the key is good. Tried before it: a: busy."],
+    ["a refused key after a busy attempt", [busy, refused], { status: 403, body: "" }, "key",
+      "Google refused the key: change the setting gemini_api_key in the add-on's settings (b: 403 permission_denied: Your API key lacks permission for this resource). Tried before it: a: busy."],
+    ["an ending first attempt", [badRequest], null, "gemini", "a: 400 invalid_request: Unknown parameter 'zzz'."],
+  ];
+  for (const [what, answers, probe, step, detail] of rows) {
+    await withServer(async (fake) => {
+      for (const one of answers) fake.queue("POST", PATH, one);
+      fake.queue("POST", PATH, { body: answer("gemini-z") });
+      if (probe) fake.queue("GET", "/v1beta/models", probe);
+      const r = await call(fake, ["a", "b", "c", "d"]);
+      assert.equal(r.ok, false, what);
+      assert.equal(r.step, step, what);
+      assert.equal(r.detail, detail, what);
+      assert.equal(fake.requestsFor("POST", PATH).length, answers.length, what);
     });
   }
 });
@@ -265,7 +296,8 @@ test("absorb-addon-v1 AC-27: with the provider's text left out, a failed attempt
       ["c", "connection failed", ""],
       ["d", "400 invalid_request", ""],
     ]);
-    assert.equal(r.detail, "d: 400 invalid_request");
+    // AC-15: the attempts before the ending one are named in the add-on's own words, with no text of the provider.
+    assert.equal(r.detail, "d: 400 invalid_request. Tried before it: a: the daily count is spent; b: busy; c: busy.");
     for (const line of [r.detail, ...logs]) assert.doesNotMatch(line, /secret/);
     assert.equal(logs.length, 4);
     assert.match(logs[0], /a: 429 too_many_requests/);
@@ -308,6 +340,7 @@ test("absorb-addon-v1 AC-29: each reason's words, one row each", () => {
     [attempt("m", "not_free"), "m: not on the free tier"],
     [attempt("m", "timeout"), "m: too slow"],
     [attempt("m", "item"), "m: gave no answer"],
+    [attempt("m", "recitation"), "m: Google blocked its answer (recitation)"],
   ];
   for (const [a, words] of rows) {
     const text = failureText([a], "kept");
@@ -326,6 +359,7 @@ test("absorb-addon-v1 AC-20: a failed attempt's record holds the very words that
     attempt("m", "not_free"),
     attempt("m", "timeout"),
     attempt("m", "item"),
+    attempt("m", "recitation"),
   ];
   const seen = new Set();
   for (const a of rows) {
@@ -354,6 +388,7 @@ test("absorb-addon-v1 AC-26: the notice names, in the order tried, the failed na
       line("gemini-b", "gemini-a (a count is spent for now)")],
     ["a name no longer offered and one not on the free tier above", answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "not_free")]), null],
     ["a name above that gave no answer", answered("gemini-b", [attempt("gemini-a", "item")]), null],
+    ["a name above whose answer Google blocked", answered("gemini-b", [attempt("gemini-a", "recitation")]), null],
     ["only the names that may answer later are listed", answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "busy")]),
       line("gemini-c", "gemini-b (busy)")],
     ["failed names below the answering one", answered("gemini-a", [attempt("gemini-c", "busy"), attempt("gemini-b", "busy")]), null],
