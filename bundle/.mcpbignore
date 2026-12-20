@@ -1,0 +1,4 @@
+# The tests and their fixtures are not part of the packed bundle.
+test/
+# A dependency's folder for its GitHub page: logos, not code. The pack holds only text files (S-31).
+.github/

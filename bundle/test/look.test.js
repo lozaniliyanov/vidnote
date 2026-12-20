@@ -1,0 +1,104 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { look } from "../server/look.js";
+import { Failure, failureText } from "../server/failure.js";
+import { FILE_URI, INTERACTIONS, LINK, LOOK_PROMPT, answer, flow } from "./flow.js";
+
+const noop = () => {};
+const QUESTION = "What is written on the whiteboard?";
+const DESCRIPTION = "0:12 A whiteboard reads: load balancer.";
+
+async function failed(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    if (!(error instanceof Failure)) throw error;
+    return { step: error.step, detail: error.detail, text: failureText("look", error) };
+  }
+  assert.fail("the call did not fail");
+}
+
+test("absorb-addon-v1 AC-12: a look with a range carries the offsets as strings and no fps, and the question follows the prompt", async () => {
+  await flow(async (ctx) => {
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
+    await look(ctx.config(), { source: LINK, question: QUESTION, from: 60, to: 120 }, noop);
+    const [body] = ctx.sent();
+    assert.deepEqual(body.input, [
+      { type: "text", text: `${LOOK_PROMPT}\n## Question\n\n${QUESTION}\n` },
+      { type: "video", uri: LINK, processing: { type: "static", start_offset: "60s", end_offset: "120s" } },
+    ]);
+    // S-6: a look makes no oEmbed request, and a range needs no length.
+    assert.equal(ctx.youtube.requests.length, 0);
+  });
+});
+
+test("absorb-addon-v1 AC-12: with no question the text is the prompt alone", async () => {
+  await flow(async (ctx) => {
+    ctx.youtube.queue("GET", "/watch", { status: 404, body: "" });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
+    await look(ctx.config(), { source: LINK }, noop);
+    assert.deepEqual(ctx.sent()[0].input, [{ type: "text", text: LOOK_PROMPT }, { type: "video", uri: LINK }]);
+  });
+});
+
+test("absorb-addon-v1 AC-12: a range on a file is refused at step source with no request", async () => {
+  await flow(async (ctx) => {
+    const f = await failed(look(ctx.config(), { source: ctx.videoFile(), from: 1, to: 2 }, noop));
+    assert.equal(f.step, "source");
+    assert.match(f.detail, /a range works on a link only/);
+    assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
+  });
+});
+
+test("absorb-addon-v1 AC-11: a look of a link with no range reads the watch page for the length, makes no oEmbed request, and a link of 600 s carries the fps object", async () => {
+  await flow(async (ctx) => {
+    ctx.youtube.queue("GET", "/watch", { body: '<meta itemprop="duration" content="PT10M0S">' });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
+    await look(ctx.config(), { source: LINK }, noop);
+    assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: LINK, processing: { type: "static", fps: 0.25 } });
+    assert.deepEqual(ctx.youtube.requests.map((q) => q.path), ["/watch"]);
+  });
+});
+
+test("absorb-addon-v1 AC-13: a look whose answer counts no video token fails at step check and names the model", async () => {
+  await flow(async (ctx) => {
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION, { video: false }));
+    const f = await failed(look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop));
+    assert.equal(f.step, "check");
+    assert.match(f.detail, /gemini-a/);
+  });
+});
+
+test("absorb-addon-v1 AC-27: look returns the description and the model, does not make the notes folder, and logs neither the question nor the description", async () => {
+  await flow(async (ctx) => {
+    ctx.queueUpload();
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
+    const r = await look(ctx.config(), { source: ctx.videoFile(), question: QUESTION }, noop);
+    assert.deepEqual(r, { description: DESCRIPTION, model: "gemini-a" });
+    assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: FILE_URI, mime_type: "video/mp4" });
+    assert.equal(existsSync(ctx.folder), false);
+    assert.ok(ctx.logs.length > 0);
+    for (const line of ctx.logs) {
+      assert.ok(!line.includes(QUESTION) && !line.includes("whiteboard"), line);
+      assert.ok(!line.includes(DESCRIPTION) && !line.includes("load balancer"), line);
+    }
+  });
+});
+
+test("absorb-addon-v1 AC-27: a failed look names models and statuses only, with no text of the provider's answer", async () => {
+  const secret = "the provider says something private";
+  await flow(async (ctx) => {
+    ctx.gemini.queue("POST", INTERACTIONS, { status: 429, body: { error: { code: "too_many_requests", message: `${secret} per day` } } });
+    ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: secret } } });
+    const all = await failed(look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop));
+    assert.equal(all.step, "gemini");
+    assert.match(all.text, /gemini-a: the daily count is spent; gemini-b: busy/);
+
+    ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: { error: { code: "invalid_request", message: secret } } });
+    const one = await failed(look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop));
+    assert.equal(one.step, "gemini");
+    assert.match(one.text, /gemini-a: 400 invalid_request/);
+    for (const text of [all.text, one.text, ...ctx.logs]) assert.ok(!text.includes(secret), text);
+  });
+});

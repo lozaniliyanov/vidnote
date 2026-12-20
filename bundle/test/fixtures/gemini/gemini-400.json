@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "Unknown parameter 'zzz'.",
+    "code": "invalid_request"
+  }
+}

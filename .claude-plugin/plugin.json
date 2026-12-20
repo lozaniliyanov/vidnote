@@ -1,0 +1,7 @@
+{
+  "name": "vidnote",
+  "description": "Turns a YouTube link or a video file into a kept Markdown note with your own Gemini key, describes a video without keeping anything, and finds the kept notes.",
+  "author": { "name": "lozaniliyanov" },
+  "license": "MIT",
+  "mcpServers": "./servers/vidnote.mcpb"
+}

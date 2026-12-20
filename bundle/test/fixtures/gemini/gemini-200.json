@@ -1,0 +1,39 @@
+{
+  "id": "v1_ChdFSlFVYTRLVEU4RF9uc0VQakl5Ui1BYxIXRUpRVWE0S1RFOERfbnNFUGpJeVItQWM",
+  "status": "completed",
+  "usage": {
+    "total_tokens": 98,
+    "total_input_tokens": 3,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 3
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_output_tokens": 2,
+    "total_tool_use_tokens": 0,
+    "total_thought_tokens": 93,
+    "initial_input_tokens": 3
+  },
+  "created": "2026-12-05T22:45:36Z",
+  "updated": "2026-12-05T22:45:36Z",
+  "service_tier": "standard",
+  "steps": [
+    {
+      "signature": "<redacted thought signature>",
+      "type": "thought"
+    },
+    {
+      "content": [
+        {
+          "text": "Ok.",
+          "type": "text"
+        }
+      ],
+      "type": "model_output"
+    }
+  ],
+  "object": "interaction",
+  "model": "gemini-3.5-flash-lite"
+}

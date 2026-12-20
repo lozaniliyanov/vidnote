@@ -1,0 +1,27 @@
+{
+  "recorded": "2026-12-06T21:21:28+00:00",
+  "model": "gemini-3-flash-preview",
+  "call": 21,
+  "status": 429,
+  "headers": {
+    "Retry-After": "38311",
+    "Vary": "X-Origin",
+    "Content-Type": "application/json; charset=UTF-8",
+    "Date": "Sun, 06 Dec 2026 21:21:28 GMT",
+    "Server": "scaffolding on HTTPServer2",
+    "X-XSS-Protection": "0",
+    "X-Frame-Options": "SAMEORIGIN",
+    "X-Content-Type-Options": "nosniff",
+    "Server-Timing": "gfet4t7; dur=83",
+    "Alt-Svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000",
+    "Accept-Ranges": "none",
+    "Connection": "close",
+    "Transfer-Encoding": "chunked"
+  },
+  "body": {
+    "error": {
+      "message": "Rate limit exceeded for model gemini-3-flash (limit: 20 requests per day on Free Tier). Please retry in 10h38m31s or upgrade your tier at https://ai.dev/rate-limit.",
+      "code": "too_many_requests"
+    }
+  }
+}

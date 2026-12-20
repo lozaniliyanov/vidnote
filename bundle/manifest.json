@@ -1,0 +1,52 @@
+{
+  "manifest_version": "0.3",
+  "name": "vidnote",
+  "display_name": "vidnote",
+  "version": "0.1.0",
+  "description": "Turns a YouTube link or a video file into a kept Markdown note with your own Gemini key, describes a video without keeping anything, and finds the kept notes.",
+  "author": { "name": "lozaniliyanov" },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"],
+      "env": {
+        "GEMINI_API_KEY": "${user_config.gemini_api_key}",
+        "VIDNOTE_NOTES_FOLDER": "${user_config.notes_folder}",
+        "VIDNOTE_PLENTY_FIRST": "${user_config.plenty_first}"
+      }
+    }
+  },
+  "tools": [
+    { "name": "absorb", "description": "Turn a YouTube link or a video file into a kept Markdown note. The video goes to Google's Gemini." },
+    { "name": "look", "description": "Describe a YouTube link or a video file, or a time range of a link. Keeps nothing. The video goes to Google's Gemini." },
+    { "name": "search_notes", "description": "Find the kept notes that hold a fixed text." },
+    { "name": "read_note", "description": "Read one kept note by its file name." }
+  ],
+  "user_config": {
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Gemini API key",
+      "description": "Your own key from https://aistudio.google.com/apikey. The videos you absorb go to Google with this key.",
+      "sensitive": true,
+      "required": true
+    },
+    "notes_folder": {
+      "type": "directory",
+      "title": "Notes folder",
+      "description": "The folder where the notes are kept, one Markdown file per video. It is made when the first note is written.",
+      "default": "${HOME}/vidnote-notes"
+    },
+    "plenty_first": {
+      "type": "boolean",
+      "title": "Plenty first",
+      "description": "Try the models with the most free calls a day first, instead of the models with the best notes.",
+      "default": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=22.0.0" }
+  }
+}

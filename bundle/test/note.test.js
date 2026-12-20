@@ -1,0 +1,368 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, readdirSync, readFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { localDate, noteName, header, noteText, checkBody, findNoteOfLink, readHeader, writeNote } from "../server/note.js";
+import { Failure } from "../server/failure.js";
+
+const ID = "abcDEF_-123";
+const root = mkdtempSync(join(tmpdir(), "vidnote-note-"));
+let counter = 0;
+const fresh = () => {
+  const folder = join(root, `f${counter++}`);
+  mkdirSync(folder);
+  return folder;
+};
+test.after(() => {
+  for (const name of readdirSync(root)) chmodSync(join(root, name), 0o755);
+  rmSync(root, { recursive: true, force: true });
+});
+
+const link = { kind: "link", id: ID, link: `https://www.youtube.com/watch?v=${ID}` };
+const fileSource = (path) => ({ kind: "file", path, mime: "video/mp4" });
+
+test("absorb-addon-v1 AC-21: the date is the local date of the given time", () => {
+  const was = process.env.TZ;
+  try {
+    process.env.TZ = "Pacific/Auckland";
+    assert.equal(localDate(new Date(Date.UTC(2026, 11, 20, 23, 0))), "2026-12-21");
+    process.env.TZ = "America/Los_Angeles";
+    assert.equal(localDate(new Date(Date.UTC(2026, 11, 20, 3, 0))), "2026-12-19");
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+  assert.equal(localDate(new Date(2026, 0, 5, 0, 0, 0)), "2026-01-05");
+  assert.equal(localDate(new Date(2026, 11, 31, 23, 59, 59)), "2026-12-31");
+});
+
+test("absorb-addon-v1 AC-21: the name of a note", () => {
+  const now = new Date(2026, 11, 20, 12, 0, 0);
+  const rows = [
+    ["a link", link, "2026-12-20-abcDEF_-123.md"],
+    ["a file", fileSource("/v/clip.mp4"), "2026-12-20-clip.md"],
+    ["a space", fileSource("/v/my clip.mp4"), "2026-12-20-my-clip.md"],
+    ["a dot", fileSource("/v/a.b.mp4"), "2026-12-20-a-b.md"],
+    ["a letter outside ASCII", fileSource("/v/caf\u00E9.mov"), "2026-12-20-caf-.md"],
+    ["a letter outside the first plane is one character", fileSource("/v/a\u{10400}b.webm"), "2026-12-20-a-b.md"],
+    ["the characters that stay", fileSource("/v/Ab_-09.MOV"), "2026-12-20-Ab_-09.md"],
+    ["a folder with a dot is not in the stem", fileSource("/v.x/clip.mp4"), "2026-12-20-clip.md"],
+  ];
+  for (const [name, source, want] of rows) assert.equal(noteName(source, now), want, name);
+});
+
+const full = {
+  title: "A title",
+  link: link.link,
+  author: "An Author",
+  published: "2026-12-01",
+  absorbed: "2026-12-20",
+  lengthSeconds: 563,
+  model: "gemini-3.8-flash",
+  project: "steward",
+};
+
+test("absorb-addon-v1 AC-22: the header of a link with every value, in the order of the keys", () => {
+  assert.equal(
+    header(full),
+    [
+      "---",
+      'title: "A title"',
+      `link: "${link.link}"`,
+      'author: "An Author"',
+      'published: "2026-12-01"',
+      'absorbed: "2026-12-20"',
+      'length: "563 s"',
+      'model: "gemini-3.8-flash"',
+      'project: "steward"',
+      "---",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("absorb-addon-v1 AC-22: a value with a quote, a colon and a line break stays one JSON string", () => {
+  const nasty = { ...full, title: 'He said "hi": ok\nnext\r\n---\\ end', author: "a: b" };
+  const text = header(nasty);
+  assert.equal(text.split("\n").length, 11);
+  assert.ok(text.includes('title: "He said \\"hi\\": ok\\nnext\\r\\n---\\\\ end"'));
+  assert.deepEqual(readHeader(text + "\nbody\n"), { title: nasty.title, link: full.link, author: "a: b", published: "2026-12-01", absorbed: "2026-12-20", length: "563 s", model: "gemini-3.8-flash", project: "steward" });
+});
+
+test("absorb-addon-v1 AC-22: each unknown value leaves its key out", () => {
+  const rows = [
+    ["author", { author: undefined }, "author"],
+    ["published", { published: null }, "published"],
+    ["length", { lengthSeconds: undefined }, "length"],
+    ["project", { project: undefined }, "project"],
+  ];
+  for (const [name, change, key] of rows) {
+    const text = header({ ...full, ...change });
+    assert.ok(!new RegExp(`^${key}:`, "m").test(text), name);
+    assert.equal(text.split("\n").length, 10, name);
+  }
+  const bare = header({ title: "t", link: link.link, absorbed: "2026-12-20", model: "m" });
+  assert.equal(bare, `---\ntitle: "t"\nlink: "${link.link}"\nabsorbed: "2026-12-20"\nmodel: "m"\n---\n`);
+});
+
+test("absorb-addon-v1 AC-22: a file's header has file and no link", () => {
+  const text = header({ title: "clip", file: "clip.mp4", absorbed: "2026-12-20", model: "m" });
+  assert.equal(text, '---\ntitle: "clip"\nfile: "clip.mp4"\nabsorbed: "2026-12-20"\nmodel: "m"\n---\n');
+  assert.throws(() => header({ ...full, file: "x.mp4" }), /link/);
+  const noSource = { ...full };
+  delete noSource.link;
+  assert.throws(() => header(noSource), /link/);
+});
+
+test("absorb-addon-v1 AC-22: a header without a required value throws and names the field", () => {
+  for (const field of ["title", "absorbed", "model"]) {
+    assert.throws(() => header({ ...full, [field]: undefined }), new RegExp(field), field);
+    assert.throws(() => header({ ...full, [field]: " " }), new RegExp(field), field);
+  }
+  assert.throws(() => header({ ...full, lengthSeconds: 1.5 }), /length/);
+  assert.throws(() => header({ ...full, lengthSeconds: -1 }), /length/);
+});
+
+test("absorb-addon-v1 AC-22: readHeader reads the keys of a written header and nothing else", () => {
+  assert.deepEqual(readHeader(header({ title: "t", file: "f.mp4", absorbed: "2026-12-20", model: "m" }) + "\nbody"), {
+    title: "t",
+    file: "f.mp4",
+    absorbed: "2026-12-20",
+    model: "m",
+  });
+  const rows = [
+    ["no header", "## Summary\n\ntext\n"],
+    ["a horizontal rule and prose", "---\nsome prose\n---\n"],
+    ["a header never closed", '---\ntitle: "t"\n'],
+    ["a value that is not a JSON string", "---\ntitle: t\n---\n"],
+    ["a number", "---\ntitle: 5\n---\n"],
+    ["an unknown key", '---\ntitle: "t"\nextra: "x"\n---\n'],
+    ["keys out of order", '---\nmodel: "m"\ntitle: "t"\n---\n'],
+    ["a key twice", '---\ntitle: "t"\ntitle: "u"\n---\n'],
+    ["an empty text", ""],
+    ["no keys", "---\n---\n"],
+  ];
+  for (const [name, text] of rows) assert.equal(readHeader(text), null, name);
+  assert.deepEqual(readHeader('---\r\ntitle: "t"\r\n---\r\nbody'), { title: "t" });
+});
+
+const SECTIONS = ["Summary", "Points", "Names", "Unclear", "Exact text"];
+const section = (name) => `## ${name}\n\ntext of ${name}\n`;
+const goodBody = SECTIONS.map(section).join("\n");
+const without = (name) => SECTIONS.filter((s) => s !== name).map(section).join("\n");
+const bodyOf = (...names) => names.map(section).join("\n");
+
+function checkFails(body, fault) {
+  assert.throws(() => checkBody(body, "src"), (e) => {
+    assert.ok(e instanceof Failure);
+    assert.equal(e.step, "check");
+    assert.equal(e.source, "src");
+    assert.match(e.detail, fault);
+    return true;
+  });
+}
+
+test("absorb-addon-v1 AC-23: a good body passes and comes back normalised", () => {
+  assert.equal(checkBody(goodBody, "src"), goodBody.replace(/\n$/, ""));
+  assert.equal(checkBody(goodBody.replace(/\n$/, ""), "src"), goodBody.replace(/\n$/, ""));
+  assert.equal(checkBody(goodBody + "\n", "src"), goodBody.replace(/\n$/, "") + "\n");
+  assert.equal(checkBody(goodBody.replaceAll("\n", "\r\n"), "src"), goodBody.replace(/\n$/, ""));
+  assert.equal(checkBody("## Summary  \n## Points\n## Names\n## Unclear\n## Exact text", "src"), "## Summary  \n## Points\n## Names\n## Unclear\n## Exact text");
+  assert.equal(checkBody("\n## Summary\n## Points\n## Names\n## Unclear\n## Exact text", "src").startsWith("\n## Summary"), true);
+});
+
+test("absorb-addon-v1 AC-23: each fault fails at step check and is named", () => {
+  const rows = [];
+  for (const name of SECTIONS) rows.push([`missing ${name}`, without(name), new RegExp(`missing heading ${name}`)]);
+  rows.push(["Names twice", bodyOf("Summary", "Points", "Names", "Names", "Unclear", "Exact text"), /heading Names twice/]);
+  rows.push(["Summary twice", goodBody + "\n## Summary\n", /heading Summary twice/]);
+  rows.push(["two headings out of order", bodyOf("Summary", "Names", "Points", "Unclear", "Exact text"), /Names before Points/]);
+  rows.push(["the last two swapped", bodyOf("Summary", "Points", "Names", "Exact text", "Unclear"), /Exact text before Unclear/]);
+  rows.push(["a title line", "# A title\n\n" + goodBody, /title heading at line 1/]);
+  rows.push(["a title line late", goodBody + "\n# Late\n", /title heading at line \d+/]);
+  rows.push(["another heading", goodBody + "\n## Extra\n", /unknown heading Extra at line \d+/]);
+  rows.push(["a heading with another case", goodBody.replace("## Points", "## points"), /unknown heading points/]);
+  rows.push(["a fence that never closes", "```\n" + goodBody, /missing heading Summary/]);
+  rows.push(["a fence closed by another character", "## Summary\n```\n~~~\n## Points\n## Names\n## Unclear\n## Exact text\n", /missing heading Points/]);
+  rows.push(["a short fence does not close a long one", "## Summary\n````\n```\n## Points\n## Names\n## Unclear\n## Exact text\n", /missing heading Points/]);
+  rows.push(["an indented heading", goodBody.replace("## Names", "  ## Names"), /missing heading Names/]);
+  rows.push(["the title wins over a missing heading", "# T\n" + without("Names"), /title heading/]);
+  rows.push(["the unknown heading wins over a missing one", "## Extra\n" + without("Names"), /unknown heading Extra/]);
+  rows.push(["the first line fault is the first by line", "## Extra\n# T\n" + goodBody, /unknown heading Extra at line 1/]);
+  rows.push(["missing wins over twice", bodyOf("Summary", "Summary", "Points"), /missing heading Names/]);
+  for (const [, body, fault] of rows) checkFails(body, fault);
+});
+
+test("absorb-addon-v1 AC-23: a heading inside a backtick fence or a tilde fence counts as nothing", () => {
+  const rows = [
+    ["a fenced extra heading", goodBody + "\n```\n## Extra\n# Title\n```\n"],
+    ["a fenced title", goodBody.replace("text of Summary", "```\n# Title\n```")],
+    ["a tilde fence", goodBody + "\n~~~\n## Extra\n~~~\n"],
+    ["a fence with a language", goodBody + "\n```js\n## Extra\n```\n"],
+    ["a longer closing fence", goodBody + "\n```\n## Extra\n`````\n"],
+    ["a fenced real heading is not counted but another is", "## Summary\n```\n## Points\n```\n## Points\n## Names\n## Unclear\n## Exact text\n"],
+    ["a fence inside prose before the first heading", "```\n## Extra\n```\n" + goodBody],
+    ["a different fence inside a fence", goodBody + "\n```\n~~~\n## Extra\n```\n"],
+  ];
+  for (const [name, body] of rows) assert.doesNotThrow(() => checkBody(body, "src"), name);
+  checkFails(goodBody.replace("## Names", "```\n## Names\n```"), /missing heading Names/);
+  checkFails(goodBody.replace("## Names", "~~~\n## Names\n~~~"), /missing heading Names/);
+});
+
+test("absorb-addon-v1 S-11: text before Summary, a bare --- line and a hash without a space are not faults", () => {
+  assert.doesNotThrow(() => checkBody("Some words first.\n\n" + goodBody, "src"));
+  assert.doesNotThrow(() => checkBody("---\n" + goodBody + "\n---\n", "src"));
+  assert.doesNotThrow(() => checkBody(goodBody + "\n#tag\n### Sub\n##Names\n", "src"));
+});
+
+test("absorb-addon-v1 S-11: the file is the header, one empty line, the body and one newline", () => {
+  const head = header({ title: "t", link: link.link, absorbed: "2026-12-20", model: "m" });
+  assert.equal(noteText(head, "body"), head + "\nbody\n");
+});
+
+function plant(files) {
+  const folder = fresh();
+  for (const [name, content] of Object.entries(files)) {
+    if (content === "dir") mkdirSync(join(folder, name));
+    else if (typeof content === "object") symlinkSync(content.link, join(folder, name));
+    else writeFileSync(join(folder, name), content);
+  }
+  return folder;
+}
+
+test("absorb-addon-v1 AC-24: a note of the link is found under any date", async () => {
+  const rows = [
+    ["today", { [`2026-12-20-${ID}.md`]: "x" }],
+    ["long ago", { [`2020-01-01-${ID}.md`]: "x" }],
+    ["among others", { [`2026-12-20-${ID}.md`]: "x", "2026-12-20-other-clip.md": "x", "notes.txt": "x" }],
+  ];
+  for (const [name, files] of rows) assert.equal(await findNoteOfLink(plant(files), ID), Object.keys(files).find((n) => n.includes(ID)), name);
+  assert.equal(await findNoteOfLink(plant({ [`2020-01-01-${ID}.md`]: "x", [`2026-12-20-${ID}.md`]: "x" }), ID), `2026-12-20-${ID}.md`);
+});
+
+test("absorb-addon-v1 AC-24: a name that is not the note of the link is not found", async () => {
+  const rows = [
+    ["a longer name", `2026-12-20-${ID}x.md`],
+    ["a name with a prefix", `x2026-12-20-${ID}.md`],
+    ["another id", "2026-12-20-abcDEF_-124.md"],
+    ["the id inside a longer stem", `2026-12-20-a${ID}.md`],
+    ["another ending", `2026-12-20-${ID}.txt`],
+    ["the ending in capitals", `2026-12-20-${ID}.MD`],
+    ["a temporary file", `.abc.tmp`],
+    ["a date that is not a date", `20261-12-20-${ID}.md`],
+    ["no date", `${ID}.md`],
+    ["a short date", `26-12-20-${ID}.md`],
+    ["a file with another id of different case", `2026-12-20-${ID.toUpperCase()}.md`],
+  ];
+  for (const [name, file] of rows) assert.equal(await findNoteOfLink(plant({ [file]: "x" }), ID), null, name);
+  assert.equal(await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: "dir" }), ID), null, "a folder of that name");
+  const target = join(fresh(), "t.md");
+  writeFileSync(target, "x");
+  assert.equal(await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: { link: target } }), ID), null, "a symbolic link");
+  assert.equal(await findNoteOfLink(join(root, "nothing-here"), ID), null, "a missing folder");
+  assert.equal(await findNoteOfLink(plant({ "a.md": "x" }), ID), null, "an unrelated folder");
+});
+
+const tmpFiles = (folder) => readdirSync(folder).filter((n) => n.endsWith(".tmp"));
+
+test("absorb-addon-v1 AC-5: a missing folder is made at the write", async () => {
+  const folder = join(fresh(), "a", "b");
+  const result = await writeNote(folder, "n.md", "text");
+  assert.equal(result.status, "written");
+  assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "text");
+});
+
+test("absorb-addon-v1 AC-5: a path that is a file fails at step write and names the path", async () => {
+  const folder = fresh();
+  const asFile = join(folder, "a-file");
+  writeFileSync(asFile, "x");
+  for (const path of [asFile, join(asFile, "inside")]) {
+    await assert.rejects(writeNote(path, "n.md", "text"), (e) => {
+      assert.ok(e instanceof Failure);
+      assert.equal(e.step, "write");
+      assert.ok(e.detail.includes(path), e.detail);
+      return true;
+    });
+  }
+  assert.deepEqual(readdirSync(folder), ["a-file"]);
+});
+
+test("absorb-addon-v1 AC-5: a folder that cannot be written fails at step write, names the path and leaves no file", async () => {
+  assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from writing; run the suite as a normal user");
+  const folder = fresh();
+  chmodSync(folder, 0o555);
+  await assert.rejects(writeNote(folder, "n.md", "text"), (e) => {
+    assert.ok(e instanceof Failure);
+    assert.equal(e.step, "write");
+    assert.ok(e.detail.includes(folder), e.detail);
+    return true;
+  });
+  chmodSync(folder, 0o755);
+  assert.deepEqual(readdirSync(folder), []);
+});
+
+test("absorb-addon-v1 AC-25: the note is in place with its text and no temporary file stays", async () => {
+  const folder = fresh();
+  const result = await writeNote(folder, "2026-12-20-x.md", "line one\nline two\n");
+  assert.deepEqual(result, { status: "written", name: "2026-12-20-x.md" });
+  assert.equal(readFileSync(join(folder, "2026-12-20-x.md"), "utf8"), "line one\nline two\n");
+  assert.deepEqual(readdirSync(folder), ["2026-12-20-x.md"]);
+});
+
+test("absorb-addon-v1 AC-25: a taken name is not replaced and gives taken", async () => {
+  const folder = plant({ "n.md": "old" });
+  const result = await writeNote(folder, "n.md", "new");
+  assert.deepEqual(result, { status: "taken", name: "n.md" });
+  assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "old");
+  assert.deepEqual(readdirSync(folder), ["n.md"]);
+});
+
+test("absorb-addon-v1 AC-25: when link is refused the copy writes, and does not replace either", async () => {
+  const refusing = async () => {
+    throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+  };
+  const folder = fresh();
+  assert.deepEqual(await writeNote(folder, "n.md", "new", refusing), { status: "written", name: "n.md" });
+  assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
+  assert.deepEqual(readdirSync(folder), ["n.md"]);
+  assert.deepEqual(await writeNote(folder, "n.md", "newer", refusing), { status: "taken", name: "n.md" });
+  assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
+  assert.deepEqual(readdirSync(folder), ["n.md"]);
+});
+
+test("absorb-addon-v1 AC-25: a link that fails with EEXIST means taken, with no copy", async () => {
+  const taken = async () => {
+    throw Object.assign(new Error("exists"), { code: "EEXIST" });
+  };
+  const folder = fresh();
+  assert.deepEqual(await writeNote(folder, "n.md", "new", taken), { status: "taken", name: "n.md" });
+  assert.deepEqual(readdirSync(folder), []);
+});
+
+test("absorb-addon-v1 AC-25: no temporary file stays after a failed copy either", async () => {
+  const folder = fresh();
+  const refusing = async () => {
+    throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+  };
+  // The final name is a folder: the copy fails with a code other than EEXIST on some systems and EEXIST on others.
+  mkdirSync(join(folder, "n.md"));
+  let outcome;
+  try {
+    outcome = await writeNote(folder, "n.md", "new", refusing);
+  } catch (e) {
+    assert.ok(e instanceof Failure);
+    assert.equal(e.step, "write");
+  }
+  if (outcome) assert.equal(outcome.status, "taken");
+  assert.deepEqual(tmpFiles(folder), []);
+  assert.ok(existsSync(join(folder, "n.md")));
+});
+
+test("absorb-addon-v1 AC-25: a name that is not a plain note name throws", async () => {
+  const folder = fresh();
+  for (const name of ["", "a/b.md", "..\\x.md", "a.txt", ".hidden.md", "../x.md"]) {
+    await assert.rejects(writeNote(folder, name, "x"), /name/, name);
+  }
+  assert.deepEqual(readdirSync(folder), []);
+});

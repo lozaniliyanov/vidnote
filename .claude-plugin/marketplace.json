@@ -1,0 +1,8 @@
+{
+  "name": "vidnote",
+  "owner": { "name": "lozaniliyanov" },
+  "description": "The vidnote add-on: notes from YouTube links and video files.",
+  "plugins": [
+    { "name": "vidnote", "source": "./" }
+  ]
+}

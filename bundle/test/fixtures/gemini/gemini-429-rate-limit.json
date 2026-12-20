@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "You have exceeded the per-minute or per-second request or token limit.",
+    "code": "rate_limit_exceeded"
+  }
+}
