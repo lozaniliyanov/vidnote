@@ -8,11 +8,14 @@ Start your answer with the line `## Summary`. Write exactly these sections, as `
 order:
 
 - `## Summary`: 3 to 5 lines.
-- `## Points`: in time order. For a video, give a timestamp for each point. Merge what is shown and what is said.
+- `## Points`: in time order. For a video, give a timestamp for each point. Cover what is shown, any on-screen text
+  or code, and what is said. Separate what is seen from what is heard: under each point, a line `Seen:` (the
+  pictures: slides, diagrams, animations, code, demos, and what they show) and a line `Heard:` (what is said).
 - `## Names`: tools, products, repos and sites that the item names. Never people.
 - `## Unclear`: anything you could not read, hear or tell.
-- `## Exact text`: the last section. Only commands, code, links, numbers and slide text, word for word, each in
-  its original language. Put commands and code in fenced code blocks.
+- `## Exact text`: the last section. Every piece of text shown on screen, copied character for character, each in
+  its original language: slide text, commands, code, headers, request and response blocks, links and numbers. Put
+  commands and code in fenced code blocks.
 
 Write no title line (`# `), no front matter and no line made only of `---`. Add no other `## ` heading.
 
