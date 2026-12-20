@@ -78,7 +78,8 @@ export async function absorb(config, { source, project, model: wish }, notify) {
     } catch (error) {
       throw fail(`the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
     }
-    if (found !== null) return kept(folder, found, fail);
+    // AC-26: this call makes no request, so its list of attempts is empty.
+    if (found !== null) return { ...(await kept(folder, found, fail)), attempts: [] };
   } else if (await taken(join(folder, name), fail, folder)) {
     throw new Failure({ step: "source", source, detail: detail(`the note ${name} is already in the notes folder ${folder}`, config.key) });
   }
@@ -105,9 +106,10 @@ export async function absorb(config, { source, project, model: wish }, notify) {
       if (error instanceof Failure) throw fail(error.detail);
       throw error;
     }
-    if (written.status === "written") return { note: name, text, model: answer.model };
-    // AC-25: the name was taken during the call. A link's note in place is the note of the same video.
-    if (parsed.kind === "link") return inPlace(folder, name, parsed.link, fail);
+    if (written.status === "written") return { note: name, text, model: answer.model, attempts: answer.attempts };
+    // AC-25: the name was taken during the call. A link's note in place is the note of the same video; it comes
+    // back with the attempts that this call made (S-32).
+    if (parsed.kind === "link") return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: answer.attempts };
     throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
   };
   if (parsed.kind === "link") return run(linkItem(parsed, { lengthSeconds: fields.lengthSeconds }));

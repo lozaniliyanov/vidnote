@@ -15,8 +15,10 @@ const TOOLS = [
     name: "absorb",
     description:
       "Turn a YouTube link or the absolute path of a video file (.mp4, .mov, .webm) into a kept Markdown note in the notes folder. " +
-      "The video goes to Google's Gemini with your own key. Returns the note's file name, its text and the model that answered. " +
-      "A note of the same link that is already kept is returned with no request. project: the name of the project the note belongs to.",
+      "The video goes to Google's Gemini with your own key. Returns the note's file name, its text, the model that answered and attempts: " +
+      "each model tried, in order, with its result (answered, or why it did not answer) and its seconds. " +
+      "A note of the same link that is already kept is returned with no request and an empty attempts list. " +
+      "project: the name of the project the note belongs to.",
     schema: closed({
       source: text("source").describe("A YouTube link, or the absolute path of a video file"),
       project: text("project").optional().describe("The project the note belongs to, written to its header as given"),
@@ -27,7 +29,8 @@ const TOOLS = [
     name: "look",
     description:
       "Describe a YouTube link or the absolute path of a video file: what is on the screen, with timestamps, and an answer to a question when one is given. " +
-      "The video goes to Google's Gemini with your own key. Nothing is kept: no note is written. Returns the description and the model that answered. " +
+      "The video goes to Google's Gemini with your own key. Nothing is kept: no note is written. Returns the description, the model that answered " +
+      "and attempts, as absorb gives them. " +
       "from and to are whole seconds and work on a link only.",
     schema: closed({
       source: text("source").describe("A YouTube link, or the absolute path of a video file"),

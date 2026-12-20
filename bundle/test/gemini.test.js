@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { startFakeServer } from "./fake-server.js";
-import { callModels, listModels, failureText, nextPacificMidnight, localTime, KINDS } from "../server/gemini.js";
+import { attemptRecords, callModels, listModels, failureText, nextPacificMidnight, localTime, KINDS } from "../server/gemini.js";
 
 const KEY = "AIzaFakeKeyForTheTests0123456789";
 const NOW = new Date("2026-12-20T10:00:00.000Z");
@@ -223,6 +223,33 @@ test("absorb-addon-v1 AC-20: an attempt ends at its limit and the next model is 
   });
 });
 
+test("absorb-addon-v1 AC-20: each failed attempt has its whole seconds, and the records of a call that answered are its failed attempts and the answering one, in the order made, each with the name asked", async () => {
+  await withServer(async (fake) => {
+    // The clock moves only while a request is with the fake server, so each attempt has a known length.
+    let clock = NOW.getTime();
+    const after = (ms, answerOf) => () => {
+      clock += ms;
+      return answerOf;
+    };
+    fake.queue("POST", PATH, after(4_400, { status: 503, body: error("service_unavailable", "x") }));
+    fake.queue("POST", PATH, after(12_600, { status: 429, body: error("too_many_requests", "100 per day") }));
+    // Google's answer names another model than the name asked: the record holds the name asked.
+    fake.queue("POST", PATH, after(131_000, { body: answer("gemini-c-001") }));
+    const r = await callModels(
+      { ...config(fake), now: () => new Date(clock) },
+      { order: ["gemini-a", "gemini-b", "gemini-c"], parts: PARTS, limitMs: 1000, providerText: "kept", onAttempt: () => {} },
+    );
+    assert.equal(r.ok, true);
+    assert.equal(r.model, "gemini-c-001");
+    assert.deepEqual(r.attempts.map((a) => a.seconds), [4, 13]);
+    assert.deepEqual(attemptRecords(r), [
+      { model: "gemini-a", result: "busy", seconds: 4 },
+      { model: "gemini-b", result: "the daily count is spent", seconds: 13 },
+      { model: "gemini-c", result: "answered", seconds: 131 },
+    ]);
+  });
+});
+
 test("absorb-addon-v1 AC-27: with the provider's text left out, a failed attempt is its model and status only", async () => {
   await withServer(async (fake) => {
     const logs = [];
@@ -288,6 +315,29 @@ test("absorb-addon-v1 AC-29: each reason's words, one row each", () => {
   }
   assert.throws(() => failureText([attempt("m", "other")], "kept"), /kind/);
   assert.throws(() => failureText([], "kept"), /attempts/);
+});
+
+test("absorb-addon-v1 AC-20: a failed attempt's record holds the very words that AC-29's message gives its reason, one row per reason", () => {
+  const rows = [
+    attempt("m", "busy"),
+    attempt("m", "limit", { daily: true, reset: MIDNIGHT }),
+    attempt("m", "limit", { reset: MIDNIGHT }),
+    attempt("m", "gone"),
+    attempt("m", "not_free"),
+    attempt("m", "timeout"),
+    attempt("m", "item"),
+  ];
+  const seen = new Set();
+  for (const a of rows) {
+    const [record, ...rest] = attemptRecords({ ok: false, attempts: [{ ...a, seconds: 2 }] });
+    assert.deepEqual(rest, [], a.kind);
+    assert.deepEqual(Object.keys(record), ["model", "result", "seconds"], a.kind);
+    assert.ok(failureText([a], "kept").startsWith(`every model failed: m: ${record.result}.`), `${a.kind}: ${record.result}`);
+    assert.notEqual(record.result, "answered", a.kind);
+    seen.add(record.result);
+  }
+  assert.equal(seen.size, rows.length);
+  assert.throws(() => attemptRecords({ ok: false, attempts: [{ ...attempt("m", "other"), seconds: 2 }] }), /kind/);
 });
 
 test("absorb-addon-v1 AC-29: the time is the earliest of a limit's reset and a busy answer's Retry-After, in local time", () => {

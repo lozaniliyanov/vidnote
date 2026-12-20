@@ -70,12 +70,12 @@ test("absorb-addon-v1 AC-13: a look whose answer counts no video token fails at 
   });
 });
 
-test("absorb-addon-v1 AC-27: look returns the description and the model, does not make the notes folder, and logs neither the question nor the description", async () => {
+test("absorb-addon-v1 AC-27: look returns the description, the model and the record of its one attempt, does not make the notes folder, and logs neither the question nor the description", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
     const r = await look(ctx.config(), { source: ctx.videoFile(), question: QUESTION }, noop);
-    assert.deepEqual(r, { description: DESCRIPTION, model: "gemini-a" });
+    assert.deepEqual(r, { description: DESCRIPTION, model: "gemini-a", attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }] });
     assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: FILE_URI, mime_type: "video/mp4" });
     assert.equal(existsSync(ctx.folder), false);
     assert.ok(ctx.logs.length > 0);
@@ -83,6 +83,21 @@ test("absorb-addon-v1 AC-27: look returns the description and the model, does no
       assert.ok(!line.includes(QUESTION) && !line.includes("whiteboard"), line);
       assert.ok(!line.includes(DESCRIPTION) && !line.includes("load balancer"), line);
     }
+  });
+});
+
+test("absorb-addon-v1 AC-27: a look that a later model answers returns the record of each attempt, with no text of the provider's answer", async () => {
+  const secret = "the provider says something private";
+  await flow(async (ctx) => {
+    ctx.gemini.queue("POST", INTERACTIONS, { status: 429, body: { error: { code: "too_many_requests", message: `${secret} per day` } } });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b", DESCRIPTION));
+    const r = await look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop);
+    assert.deepEqual(r.attempts, [
+      { model: "gemini-a", result: "the daily count is spent", seconds: 0 },
+      { model: "gemini-b", result: "answered", seconds: 0 },
+    ]);
+    assert.equal(r.model, "gemini-b");
+    for (const text of [JSON.stringify(r), ...ctx.logs]) assert.ok(!text.includes(secret), text);
   });
 });
 

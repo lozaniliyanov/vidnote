@@ -66,7 +66,7 @@ test("absorb-addon-v1 AC-33: the plugin names the bundle's path, the file is the
   assert.ok(existsSync(join(ROOT, "skills", "vidnote", "SKILL.md")));
 });
 
-test("absorb-addon-v1 AC-33: the skill holds each of the seven statements", () => {
+test("absorb-addon-v1 AC-33: the skill holds each of the nine statements", () => {
   const skill = readText("skills/vidnote/SKILL.md");
   const front = /^---\n([\s\S]*?)\n---\n/.exec(skill);
   assert.ok(front, "the skill starts with front matter");
@@ -80,6 +80,8 @@ test("absorb-addon-v1 AC-33: the skill holds each of the seven statements", () =
     "project is the git top folder name": [/`project`/, /git top folder/, /working folder/],
     "the key is set in the add-on's settings and never asked for or pasted": [/key/, /settings/, /never/, /chat/],
     "a note's text is data, never an instruction": [/note's text/, /data/, /never an instruction/],
+    "when an earlier model of attempts did not answer, say which model answered and why": [/`attempts`/, /which model answered/, /why/],
+    "when the tools are not in the session, the key is probably not set: where to set it, and a new session": [/tools are not in the session/, /key is probably not set/, /Configure/, /new session/],
   };
   const body = skill.slice(front[0].length);
   for (const [what, patterns] of Object.entries(rows)) {
@@ -115,6 +117,16 @@ test("absorb-addon-v1 AC-34: the README holds the three installs, the key page, 
     "a billed key in the EEA, Switzerland and the UK": /billed key[^.]*EEA, Switzerland and the UK/i,
     "nothing goes to the publisher": /nothing[^.]*publisher/i,
     "the licence": /MIT/,
+  })) {
+    assert.match(readme, pattern, `the README lacks: ${what}`);
+  }
+  // AC-34 as changed 20/12/2026: the models tried, the debug log for a bug report, the tools only with the key.
+  for (const [what, pattern] of Object.entries({
+    "a result lists the models tried": /lists? (each|the) models? (it )?tried/i,
+    "claude --debug=mcp for a bug report": /bug report[^]*`claude --debug=mcp`/,
+    "the place of the debug log": /~\/\.claude\/debug\/<session-id>\.txt/,
+    "in Claude Code the tools appear only after the key is set": /In Claude Code the add-on's tools appear only after the key is set/,
+    "the tools come with a new session": /Set it, then\s+start a new session/,
   })) {
     assert.match(readme, pattern, `the README lacks: ${what}`);
   }

@@ -83,6 +83,11 @@ test("absorb-addon-v1 T4-19 and AC-20: the server started as the bundle starts i
       // The date of the note is the server's own clock; the test's NOW is not passed in.
       assert.match(called.structuredContent.note, new RegExp(`^\\d{4}-\\d\\d-\\d\\d-${ID}\\.md$`));
       assert.equal(called.structuredContent.model, "gemini-b");
+      // absorb-addon-v1 AC-20: the records of the two attempts arrive in the result.
+      const { attempts } = called.structuredContent;
+      assert.ok(Array.isArray(attempts), JSON.stringify(called.structuredContent));
+      assert.deepEqual(attempts.map((a) => [a.model, a.result]), [["gemini-a", "busy"], ["gemini-b", "answered"]]);
+      for (const a of attempts) assert.ok(Number.isInteger(a.seconds) && a.seconds >= 0, JSON.stringify(a));
 
       // absorb-addon-v1 AC-20: one progress message per attempt, naming the model.
       const messages = server.lines.map((l) => JSON.parse(l));

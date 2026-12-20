@@ -220,10 +220,12 @@ async function keyCheck(config, model, status, statusText, text, limitMs, made, 
   return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: end } };
 }
 
-// One call through the names of `order`. Gives `{ok: true, text, model, usage, attempts}`, or `{ok: false, step,
-// detail, attempts}` with step `key` or `gemini`. `attempts` lists each failed attempt in the order made:
-// `{model, kind, daily, status, reset, retryAfter, text}`; `reset` is a Date for a `limit` only, `retryAfter` a Date
-// for a `busy` answer that gave the header in whole seconds, `text` the masked provider's text ("" when left out).
+// One call through the names of `order`. Gives `{ok: true, text, model, usage, asked, seconds, attempts}`, or
+// `{ok: false, step, detail, attempts}` with step `key` or `gemini`. `asked` is the name of the order that answered
+// (`model` is the name in Google's answer) and `seconds` the length of that attempt. `attempts` lists each failed
+// attempt in the order made: `{model, kind, daily, status, reset, retryAfter, text, seconds}`; `reset` is a Date for
+// a `limit` only, `retryAfter` a Date for a `busy` answer that gave the header in whole seconds, `text` the masked
+// provider's text ("" when left out), `seconds` the attempt's length in whole seconds (AC-20).
 export async function callModels(config, { order, parts, limitMs, providerText, onAttempt }) {
   checkConfig(config);
   check(Array.isArray(order) && order.length > 0 && order.every((n) => typeof n === "string" && n !== ""), "order must be a non-empty list of names");
@@ -238,11 +240,12 @@ export async function callModels(config, { order, parts, limitMs, providerText, 
     const body = JSON.stringify({ model, input: parts, generation_config: { thinking_level: "high" } });
     const started = config.now();
     const result = await attempt(config, model, body, limitMs, providerText);
-    const seconds = Math.round((config.now().getTime() - started.getTime()) / 1000);
+    // A clock that was set back during the attempt gives 0, never a negative length.
+    const seconds = Math.max(0, Math.round((config.now().getTime() - started.getTime()) / 1000));
     const status = result.answer ? "200" : result.failed ? result.failed.status : result.end.step === "key" ? "key refused" : "refused";
     config.log(mask(`attempt ${model}: ${status} in ${seconds} s`, config.key));
-    if (result.answer) return { ok: true, ...result.answer, attempts };
-    if (result.failed) attempts.push(result.failed);
+    if (result.answer) return { ok: true, ...result.answer, asked: model, seconds, attempts };
+    if (result.failed) attempts.push({ ...result.failed, seconds });
     if (!result.next) return { ok: false, ...result.end, attempts };
   }
   return { ok: false, step: "gemini", detail: failureText(attempts, providerText), attempts };
@@ -257,6 +260,20 @@ const REASONS = {
   item: () => "gave no answer",
 };
 
+function reason(attempt) {
+  check(KINDS.includes(attempt.kind), `an attempt's kind must be one of ${KINDS.join(", ")}, got "${attempt.kind}"`);
+  return REASONS[attempt.kind](attempt);
+}
+
+// AC-20: the records of a call's attempts for a tool's result, in the order made: the name asked, the result (the
+// words that AC-29's message gives a failed attempt's reason, or `answered`) and the length in whole seconds. A
+// record holds no text of the provider (S-32).
+export function attemptRecords(result) {
+  const records = result.attempts.map((a) => ({ model: a.model, result: reason(a), seconds: a.seconds }));
+  if (result.ok) records.push({ model: result.asked, result: "answered", seconds: result.seconds });
+  return records;
+}
+
 // AC-29: each model with its reason in plain words, then the earliest time to try again (a limit's reset, a busy
 // answer's Retry-After) in the machine's local time. Google's message stands in a limit's line only, and only when
 // the provider's text is kept (S-24). The text is one line and is not cut: a cut would lose the time.
@@ -264,9 +281,9 @@ export function failureText(attempts, providerText) {
   check(Array.isArray(attempts) && attempts.length > 0, "attempts must be a non-empty list");
   check(PROVIDER_TEXT.includes(providerText), `providerText must be one of ${PROVIDER_TEXT.join(", ")}`);
   const lines = attempts.map((a) => {
-    check(KINDS.includes(a.kind), `an attempt's kind must be one of ${KINDS.join(", ")}, got "${a.kind}"`);
+    const words = reason(a);
     const google = a.kind === "limit" && providerText === "kept" && a.text ? ` (Google: ${a.text})` : "";
-    return `${a.model}: ${REASONS[a.kind](a)}${google}`;
+    return `${a.model}: ${words}${google}`;
   });
   const times = attempts
     .map((a) => (a.kind === "limit" ? a.reset : a.kind === "busy" ? a.retryAfter : null))

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { Failure } from "./failure.js";
 import { checkFile, parseSource } from "./source.js";
-import { callModels } from "./gemini.js";
+import { attemptRecords, callModels } from "./gemini.js";
 import { ensureChecked, orderFor, StateFault } from "./models.js";
 import { deleteUpload, uploadFile, waitActive } from "./files.js";
 import { detail, mask } from "./mask.js";
@@ -61,7 +61,8 @@ export function countsVideo(usage) {
   );
 }
 
-// The model check, then the call through the order of AC-14, then AC-13's check. Gives `{text, model}`.
+// The model check, then the call through the order of AC-14, then AC-13's check. Gives `{text, model, attempts}`:
+// `attempts` holds the record of each attempt of the call, in the order made (AC-20).
 export async function ask(config, { wish, parts, source, providerText, notify }) {
   let state;
   try {
@@ -80,5 +81,5 @@ export async function ask(config, { wish, parts, source, providerText, notify })
   if (!countsVideo(result.usage)) {
     throw new Failure({ step: "check", source, detail: detail(`the answer of ${result.model} counts no video token: the model did not see the video`, config.key) });
   }
-  return { text: result.text, model: result.model };
+  return { text: result.text, model: result.model, attempts: attemptRecords(result) };
 }

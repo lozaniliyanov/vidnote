@@ -62,7 +62,8 @@ Set the key in the add-on's settings, never in the chat. A key typed in the chat
   A key typed on a command line stays in the shell's history: the first way keeps it out.
 - The desktop app, chat side: the installation dialog asks for it. Change it later in the add-on's settings there.
 
-Until the key is set, `absorb` and `look` stop and say where to set it.
+In Claude Code the add-on's tools appear only after the key is set: the install prints where to set it. Set it, then
+start a new session. If the add-on runs with no key, `absorb` and `look` stop and say where to set it.
 
 ## The three settings
 
@@ -112,6 +113,16 @@ From https://ai.google.dev/gemini-api/docs/rate-limits (read 20 December 2026):
 The limits differ by model and change over time: read them for your key in Google AI Studio. The same pricing page has a
 row "Used to improve our products": for the free tier it says Yes, for the paid tier No. When a free call count is spent,
 the add-on tells you which model it was and when to try again.
+
+## Which model answered
+
+Each result of `absorb` and `look` lists the models it tried, in order, with the result and the seconds of each. Ask
+Claude which model wrote a note, or why another model did not answer.
+
+For a bug report, start Claude Code with `claude --debug=mcp`. The add-on's log lines are then in the debug log of that
+session, `~/.claude/debug/<session-id>.txt` (documentation of Claude Code, "Debug your configuration"). The log lines
+name models, statuses and times. They hold no key, no question and no text of a note. The add-on keeps no log file of
+its own.
 
 ## Terms
 

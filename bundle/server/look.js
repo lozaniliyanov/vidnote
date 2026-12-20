@@ -15,7 +15,7 @@ export async function look(config, { source, question, from, to, model: wish }, 
   const text = question === undefined ? prompt : `${prompt}\n## Question\n\n${question}\n`;
   const run = async (item) => {
     const answer = await ask(config, { wish, parts: [{ type: "text", text }, item], source, providerText: "left_out", notify });
-    return { description: answer.text, model: answer.model };
+    return { description: answer.text, model: answer.model, attempts: answer.attempts };
   };
   if (parsed.kind === "file") return withUpload(config, parsed, source, run);
   // S-6: a range replaces the sampling, so only a look with no range needs the length.

@@ -57,6 +57,9 @@ test("absorb-addon-v1 AC-4: the server offers the four tools and no other", asyn
   assert.match(tools.find((t) => t.name === "absorb").description, /Gemini/);
   assert.match(tools.find((t) => t.name === "look").description, /Gemini/);
   assert.match(tools.find((t) => t.name === "look").description, /nothing is (kept|written)/i);
+  // absorb-addon-v1 AC-26, AC-27: both descriptions name the attempts of the result.
+  assert.match(tools.find((t) => t.name === "absorb").description, /attempts.*model tried.*seconds/);
+  assert.match(tools.find((t) => t.name === "look").description, /attempts/);
   await h.close();
 });
 

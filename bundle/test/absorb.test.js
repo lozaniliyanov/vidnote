@@ -351,7 +351,8 @@ test("absorb-addon-v1 AC-24: a link whose note is there returns it with no reque
     writeFileSync(join(ctx.folder, `2026-01-02-${ID}.md`), text);
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
     const r = await absorb(ctx.config(), { source: `https://m.youtube.com/watch?v=${ID}` }, noop);
-    assert.deepEqual(r, { note: `2026-01-02-${ID}.md`, text, model: "gemini-z" });
+    // absorb-addon-v1 AC-26: a kept note returned with no request has an empty list of attempts.
+    assert.deepEqual(r, { note: `2026-01-02-${ID}.md`, text, model: "gemini-z", attempts: [] });
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
   });
   await flow(async (ctx) => {
@@ -359,7 +360,7 @@ test("absorb-addon-v1 AC-24: a link whose note is there returns it with no reque
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
     const r = await absorb(ctx.config(), { source: LINK }, noop);
     // S-27: a header that names no model gives no model.
-    assert.deepEqual(r, { note: `2026-01-01-${ID}.md`, text: "no header\n" });
+    assert.deepEqual(r, { note: `2026-01-01-${ID}.md`, text: "no header\n", attempts: [] });
   });
 });
 
@@ -387,7 +388,8 @@ test("absorb-addon-v1 AC-25: a name taken during the call: a link's call returns
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, takeDuring(ctx, NOTE));
     const r = await absorb(ctx.config(), { source: LINK }, noop);
-    assert.deepEqual(r, { note: NOTE, text: inPlace, model: "gemini-q" });
+    // absorb-addon-v1 AC-26: the note in place comes back with the attempts that this call made (S-32).
+    assert.deepEqual(r, { note: NOTE, text: inPlace, model: "gemini-q", attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }] });
     assert.deepEqual(listing(ctx.folder), [NOTE]);
   });
   await flow(async (ctx) => {
@@ -452,13 +454,20 @@ test("absorb-addon-v1 AC-25: after a failed step the notes folder holds no file 
   }
 });
 
-test("absorb-addon-v1 AC-26: the result holds the note's name, its text and the model that answered after an earlier one failed; project goes to the header as given", async () => {
+test("absorb-addon-v1 AC-26: the result holds the note's name, its text, the model that answered after an earlier one failed, and the record of each attempt in the order made; project goes to the header as given", async () => {
+  const secret = "the provider says something private";
   await flow(async (ctx) => {
     ctx.queueLink();
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: "busy" } } });
+    ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: secret } } });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
     const r = await absorb(ctx.config(), { source: LINK, project: " my project " }, noop);
-    assert.deepEqual(Object.keys(r).sort(), ["model", "note", "text"]);
+    assert.deepEqual(Object.keys(r).sort(), ["attempts", "model", "note", "text"]);
+    // The clock of a flow stands still, so each attempt has 0 seconds; a record holds no text of the provider.
+    assert.deepEqual(r.attempts, [
+      { model: "gemini-a", result: "busy", seconds: 0 },
+      { model: "gemini-b", result: "answered", seconds: 0 },
+    ]);
+    assert.ok(!JSON.stringify(r).includes(secret));
     assert.equal(r.note, NOTE);
     assert.equal(r.model, "gemini-b");
     assert.equal(r.text, readFileSync(join(ctx.folder, NOTE), "utf8"));
