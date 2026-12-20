@@ -617,6 +617,25 @@ test("absorb-addon-v1 AC-35: again on a link whose note of another date is kept 
   }, THREE);
 });
 
+test("absorb-addon-v1 AC-35: a note written again keeps the kept note's project when the call gives none, and a project of the call wins", async () => {
+  const keptWith = (project) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-a"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
+  const rows = [
+    ["a kept project and none in the call", "old", {}, "old"],
+    ["a project in the call", "old", { project: "new" }, "new"],
+    ["none on either side", undefined, {}, undefined],
+  ];
+  for (const [what, keptProject, args, project] of rows) {
+    await flow(async (ctx) => {
+      keep(ctx, keptWith(keptProject));
+      ctx.queueLink();
+      ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+      const r = await absorb(ctx.config(), { source: LINK, again: true, ...args }, noop);
+      assert.equal(readHeader(r.text).project, project, what);
+      assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), r.text, what);
+    }, THREE);
+  }
+});
+
 test("absorb-addon-v1 AC-35: a failed again leaves the notes folder as it was, the kept note byte for byte", async () => {
   const before = keptText("gemini-b");
   const rows = [

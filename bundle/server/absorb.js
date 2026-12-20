@@ -83,7 +83,8 @@ export async function absorb(config, { source, project, model: wish, again = fal
   const folder = config.notesFolder;
   const name = noteName(parsed, now);
 
-  // AC-35: the kept note that a note written again replaces, and the model of its header, which cuts the order.
+  // AC-35: the kept note that a note written again replaces, the model of its header, which cuts the order, and its
+  // project.
   let replaced = null;
   if (parsed.kind === "link") {
     let found;
@@ -93,7 +94,8 @@ export async function absorb(config, { source, project, model: wish, again = fal
       throw fail(`the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
     }
     if (found !== null && again === true) {
-      replaced = { name: found, model: (await kept(folder, found, fail)).model };
+      const note = await kept(folder, found, fail);
+      replaced = { name: found, model: note.model, project: readHeader(note.text)?.project };
     } else if (found !== null) {
       // AC-26: this call makes no request, so its list of attempts is empty.
       return { ...(await kept(folder, found, fail)), attempts: [] };
@@ -103,7 +105,8 @@ export async function absorb(config, { source, project, model: wish, again = fal
   }
   await earlyLook(folder, fail);
 
-  const fields = { absorbed: localDate(now), project };
+  // AC-35: a note written again by a call that gives no project keeps the project of the kept note.
+  const fields = { absorbed: localDate(now), project: project ?? replaced?.project };
   if (parsed.kind === "link") {
     const { title, author } = await readOembed(config, parsed.link, source);
     const { lengthSeconds, published } = await readWatchPage(config, parsed.id);
