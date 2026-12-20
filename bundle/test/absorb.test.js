@@ -598,9 +598,9 @@ const keep = (ctx, text) => {
   writeFileSync(join(ctx.folder, KEPT), text);
 };
 
-test("absorb-addon-v1 AC-35: again on a link whose note of another date is kept asks only the names at or above its model; the new note stands under the kept file name with a new header, and no second file", async () => {
+test("absorb-addon-v1 AC-35: again on a link whose note of another date is kept asks only the names above its model; the new note stands under the kept file name with a new header, and no second file", async () => {
   await flow(async (ctx) => {
-    keep(ctx, keptText("gemini-b"));
+    keep(ctx, keptText("gemini-c"));
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, busy());
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
@@ -618,7 +618,7 @@ test("absorb-addon-v1 AC-35: again on a link whose note of another date is kept 
 });
 
 test("absorb-addon-v1 AC-35: a note written again keeps the kept note's project when the call gives none, and a project of the call wins", async () => {
-  const keptWith = (project) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-a"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
+  const keptWith = (project) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-b"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
   const rows = [
     ["a kept project and none in the call", "old", {}, "old"],
     ["a project in the call", "old", { project: "new" }, "new"],
@@ -637,9 +637,9 @@ test("absorb-addon-v1 AC-35: a note written again keeps the kept note's project 
 });
 
 test("absorb-addon-v1 AC-35: a failed again leaves the notes folder as it was, the kept note byte for byte", async () => {
-  const before = keptText("gemini-b");
+  const before = keptText("gemini-c");
   const rows = [
-    ["every model failed, none below the kept note's model asked", (ctx) => {
+    ["every model above failed, the kept note's model and the names below it not asked", (ctx) => {
       ctx.gemini.queue("POST", INTERACTIONS, busy());
       ctx.gemini.queue("POST", INTERACTIONS, busy());
     }, "gemini", ["gemini-a", "gemini-b"]],
@@ -659,10 +659,26 @@ test("absorb-addon-v1 AC-35: a failed again leaves the notes folder as it was, t
       assert.equal(f.step, step, what);
       assert.equal(f.source, LINK, what);
       assert.deepEqual(ctx.sent().map((b) => b.model), asked, what);
+      assert.ok(f.detail.endsWith(` The kept note ${KEPT} stays.`), `${what}: ${f.detail}`);
       assert.deepEqual(listing(ctx.folder), [KEPT], what);
       assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), before, what);
     }, THREE);
   }
+});
+
+test("absorb-addon-v1 AC-35: again on a note by the first name of the best order fails at step gemini with no attempt, and the folder is as it was", async () => {
+  await flow(async (ctx) => {
+    const before = keptText("gemini-a");
+    keep(ctx, before);
+    ctx.queueLink();
+    const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop));
+    assert.equal(f.step, "gemini");
+    assert.equal(f.source, LINK);
+    assert.equal(f.detail, `gemini-a wrote the kept note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file. The kept note ${KEPT} stays.`);
+    assert.deepEqual(ctx.sent(), []);
+    assert.deepEqual(listing(ctx.folder), [KEPT]);
+    assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), before);
+  }, THREE);
 });
 
 test("absorb-addon-v1 AC-35: a kept note whose header cannot be read, names no model, or names one outside the best order gets the whole best order", async () => {
@@ -715,13 +731,13 @@ test("absorb-addon-v1 AC-35: again with a file is refused at step source with no
 
 test("absorb-addon-v1 AC-35: again with model plenty is refused at step source with no request; model best passes", async () => {
   await flow(async (ctx) => {
-    keep(ctx, keptText("gemini-a"));
+    keep(ctx, keptText("gemini-b"));
     const f = await failed(absorb(ctx.config(), { source: LINK, again: true, model: "plenty" }, noop));
     assert.equal(f.step, "source");
     assert.equal(f.source, LINK);
     assert.equal(f.detail, "again goes through the best order: leave out model, or give best");
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
-    assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), keptText("gemini-a"));
+    assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), keptText("gemini-b"));
 
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));

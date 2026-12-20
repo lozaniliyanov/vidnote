@@ -82,7 +82,7 @@ test("absorb-addon-v1 AC-26: the description of absorb names again and notice", 
   const { tools } = await h.client.listTools();
   const absorb = tools.find((t) => t.name === "absorb");
   for (const sentence of [
-    "again: true writes the note of a link again: it asks only the models at or above the one that wrote the kept note, in the best order, and replaces the kept note only when a new note is written.",
+    "again: true writes the note of a link again: it asks only the models above the one that wrote the kept note, in the best order, and replaces the kept note only when a new note is written.",
     "When a better model was tried and did not answer, the result also holds notice: one line to tell the user.",
   ]) {
     assert.ok(absorb.description.includes(sentence), `the description lacks: ${sentence}`);

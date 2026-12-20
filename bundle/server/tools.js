@@ -18,7 +18,7 @@ const TOOLS = [
       "The video goes to Google's Gemini with your own key. Returns the note's file name, its text, the model that answered and attempts: " +
       "each model tried, in order, with its result (answered, or why it did not answer) and its seconds. " +
       "A note of the same link that is already kept is returned with no request and an empty attempts list. " +
-      "again: true writes the note of a link again: it asks only the models at or above the one that wrote the kept note, in the best order, " +
+      "again: true writes the note of a link again: it asks only the models above the one that wrote the kept note, in the best order, " +
       "and replaces the kept note only when a new note is written. " +
       "When a better model was tried and did not answer, the result also holds notice: one line to tell the user. " +
       "project: the name of the project the note belongs to.",

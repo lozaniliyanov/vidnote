@@ -61,8 +61,8 @@ export function countsVideo(usage) {
   );
 }
 
-// The model check, then the call through the order of AC-14, or of AC-35 when `again` is true (the `best` order up to
-// and including `upTo`), then AC-13's check. Gives `{text, model, attempts, notice}`: `attempts` holds the record of
+// The model check, then the call through the order of AC-14, or of AC-35 when `again` is true (the names of `best`
+// above `upTo`; a call fails here when there is none), then AC-13's check. Gives `{text, model, attempts, notice}`: `attempts` holds the record of
 // each attempt of the call, in the order made (AC-20); `notice` is AC-26's line, read against the stored `best`
 // order, or null.
 export async function ask(config, { wish, again = false, upTo, parts, source, providerText, notify }) {
@@ -75,6 +75,11 @@ export async function ask(config, { wish, again = false, upTo, parts, source, pr
     throw error;
   }
   const order = again ? againOrder(state, upTo) : orderFor(state, config.plentyFirst, wish);
+  if (again && order.length === 0) {
+    // AC-35: the kept note is by the first name of the checked `best` order, so no better model can be asked.
+    const why = `${upTo} wrote the kept note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file.`;
+    throw new Failure({ step: "gemini", source, detail: detail(why, config.key) });
+  }
   const result = await callModels(config, { order, parts, limitMs: config.limits.attemptMs, providerText, onAttempt: notify });
   if (!result.ok) {
     // A key that Google refuses fails at step key, which names no source (AC-16, AC-28).

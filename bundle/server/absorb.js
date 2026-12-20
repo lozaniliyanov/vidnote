@@ -103,41 +103,48 @@ export async function absorb(config, { source, project, model: wish, again = fal
   } else if (await taken(join(folder, name), fail, folder)) {
     throw new Failure({ step: "source", source, detail: detail(`the note ${name} is already in the notes folder ${folder}`, config.key) });
   }
-  await earlyLook(folder, fail);
+  // AC-35: a failure after the kept note is found says that the kept note stays.
+  try {
+    await earlyLook(folder, fail);
 
-  // AC-35: a note written again by a call that gives no project keeps the project of the kept note.
-  const fields = { absorbed: localDate(now), project: project ?? replaced?.project };
-  if (parsed.kind === "link") {
-    const { title, author } = await readOembed(config, parsed.link, source);
-    const { lengthSeconds, published } = await readWatchPage(config, parsed.id);
-    Object.assign(fields, { title, link: parsed.link, author, published, lengthSeconds });
-  } else {
-    Object.assign(fields, { title: basename(parsed.path, extname(parsed.path)), file: basename(parsed.path) });
-  }
-
-  const prompt = readPrompt("absorb.md");
-  const run = async (item) => {
-    const answer = await ask(config, {
-      wish, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, providerText: "kept", notify,
-    });
-    const body = checkBody(answer.text, source);
-    const text = noteText(header({ ...fields, model: answer.model }), body);
-    // AC-26: the notice goes with a link's note that this call wrote, never with a file's note or a note in place.
-    const notice = parsed.kind === "link" && answer.notice !== null ? { notice: answer.notice } : {};
-    const target = replaced === null ? name : replaced.name;
-    let written;
-    try {
-      written = replaced === null ? await writeNote(folder, name, text) : await replaceNote(folder, replaced.name, text, rename);
-    } catch (error) {
-      if (error instanceof Failure) throw fail(error.detail);
-      throw error;
+    // AC-35: a note written again by a call that gives no project keeps the project of the kept note.
+    const fields = { absorbed: localDate(now), project: project ?? replaced?.project };
+    if (parsed.kind === "link") {
+      const { title, author } = await readOembed(config, parsed.link, source);
+      const { lengthSeconds, published } = await readWatchPage(config, parsed.id);
+      Object.assign(fields, { title, link: parsed.link, author, published, lengthSeconds });
+    } else {
+      Object.assign(fields, { title: basename(parsed.path, extname(parsed.path)), file: basename(parsed.path) });
     }
-    if (written.status === "written") return { note: target, text, model: answer.model, attempts: answer.attempts, ...notice };
-    // AC-25: the name was taken during the call. A link's note in place is the note of the same video; it comes
-    // back with the attempts that this call made (S-32).
-    if (parsed.kind === "link") return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: answer.attempts };
-    throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
-  };
-  if (parsed.kind === "link") return run(linkItem(parsed, { lengthSeconds: fields.lengthSeconds }));
-  return withUpload(config, parsed, source, run);
+
+    const prompt = readPrompt("absorb.md");
+    const run = async (item) => {
+      const answer = await ask(config, {
+        wish, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, providerText: "kept", notify,
+      });
+      const body = checkBody(answer.text, source);
+      const text = noteText(header({ ...fields, model: answer.model }), body);
+      // AC-26: the notice goes with a link's note that this call wrote, never with a file's note or a note in place.
+      const notice = parsed.kind === "link" && answer.notice !== null ? { notice: answer.notice } : {};
+      const target = replaced === null ? name : replaced.name;
+      let written;
+      try {
+        written = replaced === null ? await writeNote(folder, name, text) : await replaceNote(folder, replaced.name, text, rename);
+      } catch (error) {
+        if (error instanceof Failure) throw fail(error.detail);
+        throw error;
+      }
+      if (written.status === "written") return { note: target, text, model: answer.model, attempts: answer.attempts, ...notice };
+      // AC-25: the name was taken during the call. A link's note in place is the note of the same video; it comes
+      // back with the attempts that this call made (S-32).
+      if (parsed.kind === "link") return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: answer.attempts };
+      throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
+    };
+    if (parsed.kind === "link") return await run(linkItem(parsed, { lengthSeconds: fields.lengthSeconds }));
+    return await withUpload(config, parsed, source, run);
+  } catch (error) {
+    if (replaced === null || !(error instanceof Failure)) throw error;
+    const text = `${error.detail} The kept note ${replaced.name} stays.`;
+    throw error.step === "key" ? new Failure({ step: "key", detail: text }) : new Failure({ step: error.step, source: error.source, detail: text });
+  }
 }

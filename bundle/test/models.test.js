@@ -67,19 +67,19 @@ test("absorb-addon-v1 AC-14: the order is the stored best, the stored plenty whe
   assert.throws(() => orderFor(s, "yes", undefined), /plentyFirst/);
 });
 
-test("absorb-addon-v1 AC-35: the order of again is the best order up to and including a name, the whole best order for a name outside it or no name; plenty_first changes nothing", () => {
+test("absorb-addon-v1 AC-35: the order of again is the names of the best order above a name, the whole best order for a name outside it or no name; plenty_first changes nothing", () => {
   // The plenty order is the reverse of best: an order that read plenty_first would show it.
   const s = state({ best: ["a", "b", "c"], plenty: ["c", "b", "a"] });
   const rows = [
-    ["the first name", "a", ["a"]],
-    ["a middle name", "b", ["a", "b"]],
-    ["the last name", "c", ["a", "b", "c"]],
+    ["the first name", "a", []],
+    ["a middle name", "b", ["a"]],
+    ["the last name", "c", ["a", "b"]],
     ["a name outside the order", "z", ["a", "b", "c"]],
     ["no name", undefined, ["a", "b", "c"]],
   ];
   for (const [what, name, want] of rows) assert.deepEqual(againOrder(s, name), want, what);
   // The order is a copy: a call cannot change the stored order.
-  againOrder(s, "b").push("x");
+  againOrder(s, "c").push("x");
   assert.deepEqual(s.best, ["a", "b", "c"]);
   assert.throws(() => againOrder(s, 5), /name/);
 });

@@ -120,8 +120,8 @@ Each result of `absorb` and `look` lists the models it tried, in order, with the
 Claude which model wrote a note, or why another model did not answer.
 
 If a busy hour left you a note by a lesser model, ask Claude to absorb the link again. The add-on then asks only the
-models at or above the one that wrote your note, and it replaces the note only when a new one is written. This works for
-a link, not for a file.
+models better than the one that wrote your note, and it replaces the note only when a new one is written. A note by the
+best model is not written again: delete its file first. This works for a link, not for a file.
 
 For a bug report, start Claude Code with `claude --debug=mcp`. The add-on's log lines are then in the debug log of that
 session, `~/.claude/debug/<session-id>.txt` (documentation of Claude Code, "Debug your configuration"). The log lines

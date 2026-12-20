@@ -34,12 +34,13 @@ export function orderFor(state, plentyFirst, wish) {
   return [...state[pick]];
 }
 
-// AC-35: the order of a note written again: the stored `best` order up to and including the name of the kept note's
-// model, whatever plenty_first says. No name, or one that `best` does not hold, gives the whole `best` order.
+// AC-35: the order of a note written again: the names of the stored `best` order above the name of the kept note's
+// model, whatever plenty_first says: none when that name is the first. No name, or one that `best` does not hold,
+// gives the whole `best` order.
 export function againOrder(state, name) {
   if (name !== undefined && typeof name !== "string") throw new Error(`the kept note's model name must be a text, got ${name}`);
   const at = name === undefined ? -1 : state.best.indexOf(name);
-  return at < 0 ? [...state.best] : state.best.slice(0, at + 1);
+  return at < 0 ? [...state.best] : state.best.slice(0, at);
 }
 
 // Stable names that can generate.
