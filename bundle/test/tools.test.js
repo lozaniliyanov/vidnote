@@ -63,6 +63,34 @@ test("absorb-addon-v1 AC-4: the server offers the four tools and no other", asyn
   await h.close();
 });
 
+test("absorb-addon-v1 AC-35: the schema takes again true and false and refuses another type naming again", async () => {
+  const h = await harness();
+  for (const again of ["yes", 1, null]) {
+    const r = await h.call("absorb", { source: "s", again });
+    assert.equal(r.refused, true, JSON.stringify(again));
+    assert.match(r.text, /\bagain\b/, r.text);
+  }
+  assert.equal(h.calls.length, 0);
+  await h.call("absorb", { source: "s", again: true });
+  await h.call("absorb", { source: "s", again: false });
+  assert.deepEqual(h.calls.map((c) => c.args), [{ source: "s", again: true }, { source: "s", again: false }]);
+  await h.close();
+});
+
+test("absorb-addon-v1 AC-26: the description of absorb names again and notice", async () => {
+  const h = await harness();
+  const { tools } = await h.client.listTools();
+  const absorb = tools.find((t) => t.name === "absorb");
+  for (const sentence of [
+    "again: true writes the note of a link again: it asks only the models at or above the one that wrote the kept note, in the best order, and replaces the kept note only when a new note is written.",
+    "When a better model was tried and did not answer, the result also holds notice: one line to tell the user.",
+  ]) {
+    assert.ok(absorb.description.includes(sentence), `the description lacks: ${sentence}`);
+  }
+  assert.equal(absorb.inputSchema.properties.again.type, "boolean");
+  await h.close();
+});
+
 test("absorb-addon-v1 AC-4: each tool refuses an unknown argument, names it, and its handler is not called", async () => {
   const h = await harness();
   for (const name of Object.keys(VALID)) {

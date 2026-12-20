@@ -6,7 +6,7 @@ import { join, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { startFakeServer } from "./fake-server.js";
-import { orderFor, ensureChecked, StateFault } from "../server/models.js";
+import { againOrder, orderFor, ensureChecked, StateFault } from "../server/models.js";
 import { MODEL_CHECK_CLIP_BASE64 } from "../server/clip.js";
 import { readState, writeState, firstState } from "../server/state.js";
 
@@ -65,6 +65,23 @@ test("absorb-addon-v1 AC-14: the order is the stored best, the stored plenty whe
   assert.deepEqual(orderFor(s, false, "plenty"), ["b", "a"]);
   assert.throws(() => orderFor(s, false, "fast"), /model/);
   assert.throws(() => orderFor(s, "yes", undefined), /plentyFirst/);
+});
+
+test("absorb-addon-v1 AC-35: the order of again is the best order up to and including a name, the whole best order for a name outside it or no name; plenty_first changes nothing", () => {
+  // The plenty order is the reverse of best: an order that read plenty_first would show it.
+  const s = state({ best: ["a", "b", "c"], plenty: ["c", "b", "a"] });
+  const rows = [
+    ["the first name", "a", ["a"]],
+    ["a middle name", "b", ["a", "b"]],
+    ["the last name", "c", ["a", "b", "c"]],
+    ["a name outside the order", "z", ["a", "b", "c"]],
+    ["no name", undefined, ["a", "b", "c"]],
+  ];
+  for (const [what, name, want] of rows) assert.deepEqual(againOrder(s, name), want, what);
+  // The order is a copy: a call cannot change the stored order.
+  againOrder(s, "b").push("x");
+  assert.deepEqual(s.best, ["a", "b", "c"]);
+  assert.throws(() => againOrder(s, 5), /name/);
 });
 
 test("absorb-addon-v1 AC-17: a check runs when none succeeded and when the last is 24 hours old, not before", async () => {

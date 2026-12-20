@@ -1,10 +1,11 @@
-// The tool absorb: a link or a file becomes a kept note, in the order of S-1: the key, the source, the note already
-// there, the notes folder's early look, the metadata, the upload, the model check and the attempts, the two checks,
-// the write, and the delete of the upload in every end.
+// The tool absorb: a link or a file becomes a kept note, in the order of S-1: the key, the source and the rule of
+// `again`, the note already there (with `again`, the kept note to replace), the notes folder's early look, the
+// metadata, the upload, the model check and the attempts, the two checks, the write, and the delete of the upload in
+// every end.
 import { lstat, readFile, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
-import { checkBody, findNoteOfLink, header, localDate, noteName, noteText, readHeader, writeNote } from "./note.js";
+import { checkBody, findNoteOfLink, header, localDate, noteName, noteText, readHeader, replaceNote, writeNote } from "./note.js";
 import { readOembed, readWatchPage } from "./youtube.js";
 import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
 import { detail } from "./mask.js";
@@ -61,16 +62,29 @@ async function earlyLook(folder, fail) {
   if (!info.isDirectory()) throw fail(`the notes folder ${folder} is not a folder`);
 }
 
-export async function absorb(config, { source, project, model: wish }, notify) {
+// AC-35: `again` true works on a link only, and through the best order. Each refusal comes before any request (S-33:
+// after the source is read, before the look for a kept note).
+function checkAgain(again, parsed, wish, source, key) {
+  if (again !== true) return;
+  const refuse = (why) => new Failure({ step: "source", source, detail: detail(why, key) });
+  if (parsed.kind !== "link") throw refuse("again works on a link only");
+  if (wish === "plenty") throw refuse("again goes through the best order: leave out model, or give best");
+}
+
+// `rename` is a parameter so that a test can make the replace of a note written again fail (as writeNote's `link`).
+export async function absorb(config, { source, project, model: wish, again = false }, notify, rename) {
   requireKey(config);
   // S-13: one read of the clock gives the note's date and its absorbed date.
   const now = config.now();
   const parsed = readSource(source);
+  checkAgain(again, parsed, wish, source, config.key);
   const fail = (why) => new Failure({ step: "write", source, detail: detail(why, config.key) });
   if (config.notesFolder === null) throw fail(config.notesFolderError);
   const folder = config.notesFolder;
   const name = noteName(parsed, now);
 
+  // AC-35: the kept note that a note written again replaces, and the model of its header, which cuts the order.
+  let replaced = null;
   if (parsed.kind === "link") {
     let found;
     try {
@@ -78,8 +92,12 @@ export async function absorb(config, { source, project, model: wish }, notify) {
     } catch (error) {
       throw fail(`the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
     }
-    // AC-26: this call makes no request, so its list of attempts is empty.
-    if (found !== null) return { ...(await kept(folder, found, fail)), attempts: [] };
+    if (found !== null && again === true) {
+      replaced = { name: found, model: (await kept(folder, found, fail)).model };
+    } else if (found !== null) {
+      // AC-26: this call makes no request, so its list of attempts is empty.
+      return { ...(await kept(folder, found, fail)), attempts: [] };
+    }
   } else if (await taken(join(folder, name), fail, folder)) {
     throw new Failure({ step: "source", source, detail: detail(`the note ${name} is already in the notes folder ${folder}`, config.key) });
   }
@@ -96,17 +114,22 @@ export async function absorb(config, { source, project, model: wish }, notify) {
 
   const prompt = readPrompt("absorb.md");
   const run = async (item) => {
-    const answer = await ask(config, { wish, parts: [{ type: "text", text: prompt }, item], source, providerText: "kept", notify });
+    const answer = await ask(config, {
+      wish, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, providerText: "kept", notify,
+    });
     const body = checkBody(answer.text, source);
     const text = noteText(header({ ...fields, model: answer.model }), body);
+    // AC-26: the notice goes with a link's note that this call wrote, never with a file's note or a note in place.
+    const notice = parsed.kind === "link" && answer.notice !== null ? { notice: answer.notice } : {};
+    const target = replaced === null ? name : replaced.name;
     let written;
     try {
-      written = await writeNote(folder, name, text);
+      written = replaced === null ? await writeNote(folder, name, text) : await replaceNote(folder, replaced.name, text, rename);
     } catch (error) {
       if (error instanceof Failure) throw fail(error.detail);
       throw error;
     }
-    if (written.status === "written") return { note: name, text, model: answer.model, attempts: answer.attempts };
+    if (written.status === "written") return { note: target, text, model: answer.model, attempts: answer.attempts, ...notice };
     // AC-25: the name was taken during the call. A link's note in place is the note of the same video; it comes
     // back with the attempts that this call made (S-32).
     if (parsed.kind === "link") return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: answer.attempts };

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { startFakeServer } from "./fake-server.js";
-import { attemptRecords, callModels, listModels, failureText, nextPacificMidnight, localTime, KINDS } from "../server/gemini.js";
+import { attemptRecords, callModels, listModels, failureText, nextPacificMidnight, noticeText, localTime, KINDS } from "../server/gemini.js";
 
 const KEY = "AIzaFakeKeyForTheTests0123456789";
 const NOW = new Date("2026-12-20T10:00:00.000Z");
@@ -338,6 +338,37 @@ test("absorb-addon-v1 AC-20: a failed attempt's record holds the very words that
   }
   assert.equal(seen.size, rows.length);
   assert.throws(() => attemptRecords({ ok: false, attempts: [{ ...attempt("m", "other"), seconds: 2 }] }), /kind/);
+});
+
+test("absorb-addon-v1 AC-26: the notice names, in the order tried, the failed names that stand above the answering name asked in best and may answer a later call; any other call gives none", () => {
+  const BEST = ["gemini-a", "gemini-b", "gemini-c"];
+  const line = (model, names) => `${model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`;
+  // A call that answered: the name asked, the failed attempts before it, and the name in Google's answer.
+  const answered = (asked, attempts, model = asked) => ({ ok: true, text: "Ok.", model, usage: {}, asked, seconds: 1, attempts });
+  const rows = [
+    ["two busy names above", answered("gemini-c", [attempt("gemini-a", "busy"), attempt("gemini-b", "busy")]),
+      line("gemini-c", "gemini-a (busy), gemini-b (busy)")],
+    ["a spent daily count and a slow name above", answered("gemini-c", [attempt("gemini-a", "limit", { daily: true, reset: MIDNIGHT }), attempt("gemini-b", "timeout")]),
+      line("gemini-c", "gemini-a (the daily count is spent), gemini-b (too slow)")],
+    ["a count spent for now above", answered("gemini-b", [attempt("gemini-a", "limit", { reset: MIDNIGHT })]),
+      line("gemini-b", "gemini-a (a count is spent for now)")],
+    ["a name no longer offered and one not on the free tier above", answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "not_free")]), null],
+    ["a name above that gave no answer", answered("gemini-b", [attempt("gemini-a", "item")]), null],
+    ["only the names that may answer later are listed", answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "busy")]),
+      line("gemini-c", "gemini-b (busy)")],
+    ["failed names below the answering one", answered("gemini-a", [attempt("gemini-c", "busy"), attempt("gemini-b", "busy")]), null],
+    ["a failed name below and one above", answered("gemini-b", [attempt("gemini-c", "busy"), attempt("gemini-a", "busy")]),
+      line("gemini-b", "gemini-a (busy)")],
+    // S-33: the names compared are the names asked; the line gives the name in Google's answer.
+    ["an answer under another name than the name asked", answered("gemini-c", [attempt("gemini-a", "busy")], "gemini-c-001"),
+      line("gemini-c-001", "gemini-a (busy)")],
+    ["an answering name that best does not hold", answered("gemini-x", [attempt("gemini-a", "busy")]), null],
+    ["a failed name that best does not hold", answered("gemini-c", [attempt("gemini-x", "busy")]), null],
+    ["the first attempt answering", answered("gemini-a", []), null],
+  ];
+  for (const [what, result, notice] of rows) assert.equal(noticeText(result, BEST), notice, what);
+  assert.throws(() => noticeText({ ok: false, attempts: [] }, BEST), /answered/);
+  assert.throws(() => noticeText(answered("gemini-a", []), "gemini-a"), /best/);
 });
 
 test("absorb-addon-v1 AC-29: the time is the earliest of a limit's reset and a busy answer's Retry-After, in local time", () => {

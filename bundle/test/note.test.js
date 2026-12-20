@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, readdirSync, readFileSync, existsSync } from "node:fs";
+import { rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { localDate, noteName, header, noteText, checkBody, findNoteOfLink, readHeader, writeNote } from "../server/note.js";
+import { basename, dirname, join } from "node:path";
+import { localDate, noteName, header, noteText, checkBody, findNoteOfLink, readHeader, replaceNote, writeNote } from "../server/note.js";
 import { Failure } from "../server/failure.js";
 
 const ID = "abcDEF_-123";
@@ -357,6 +358,44 @@ test("absorb-addon-v1 AC-25: no temporary file stays after a failed copy either"
   if (outcome) assert.equal(outcome.status, "taken");
   assert.deepEqual(tmpFiles(folder), []);
   assert.ok(existsSync(join(folder, "n.md")));
+});
+
+test("absorb-addon-v1 AC-25: the replace writes through a temporary file and leaves none, in success and in failure", async () => {
+  // Success: the rename is watched, then done for real.
+  const folder = plant({ "2026-01-02-x.md": "old\n" });
+  const renamed = [];
+  const watching = async (from, to) => {
+    renamed.push({ from, to, text: readFileSync(from, "utf8") });
+    await rename(from, to);
+  };
+  assert.deepEqual(await replaceNote(folder, "2026-01-02-x.md", "new\n", watching), { status: "written", name: "2026-01-02-x.md" });
+  assert.equal(renamed.length, 1);
+  assert.equal(dirname(renamed[0].from), folder);
+  assert.match(basename(renamed[0].from), /^\..+\.tmp$/);
+  assert.equal(renamed[0].to, join(folder, "2026-01-02-x.md"));
+  assert.equal(renamed[0].text, "new\n");
+  assert.equal(readFileSync(join(folder, "2026-01-02-x.md"), "utf8"), "new\n");
+  assert.deepEqual(readdirSync(folder), ["2026-01-02-x.md"]);
+  // A name that is not there yet is written too (a kept note that left the folder during the call).
+  assert.deepEqual(await replaceNote(folder, "2026-01-03-y.md", "other\n"), { status: "written", name: "2026-01-03-y.md" });
+  assert.deepEqual(readdirSync(folder).sort(), ["2026-01-02-x.md", "2026-01-03-y.md"]);
+
+  // Failure: a refused rename is a Failure at step write; the kept note stays byte for byte and no temporary file stays.
+  const kept = plant({ "2026-01-02-x.md": "old\n" });
+  const refusing = async () => {
+    throw Object.assign(new Error("not permitted"), { code: "EACCES" });
+  };
+  await assert.rejects(replaceNote(kept, "2026-01-02-x.md", "new\n", refusing), (e) => {
+    assert.ok(e instanceof Failure);
+    assert.equal(e.step, "write");
+    assert.match(e.detail, /EACCES/);
+    assert.ok(e.detail.includes(kept), e.detail);
+    return true;
+  });
+  assert.equal(readFileSync(join(kept, "2026-01-02-x.md"), "utf8"), "old\n");
+  assert.deepEqual(readdirSync(kept), ["2026-01-02-x.md"]);
+  for (const name of ["", "a/b.md", ".hidden.md", "a.txt"]) await assert.rejects(replaceNote(kept, name, "x"), /name/, name);
+  assert.deepEqual(readdirSync(kept), ["2026-01-02-x.md"]);
 });
 
 test("absorb-addon-v1 AC-25: a name that is not a plain note name throws", async () => {

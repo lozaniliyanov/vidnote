@@ -3,8 +3,8 @@
 import { readFileSync } from "node:fs";
 import { Failure } from "./failure.js";
 import { checkFile, parseSource } from "./source.js";
-import { attemptRecords, callModels } from "./gemini.js";
-import { ensureChecked, orderFor, StateFault } from "./models.js";
+import { attemptRecords, callModels, noticeText } from "./gemini.js";
+import { againOrder, ensureChecked, orderFor, StateFault } from "./models.js";
 import { deleteUpload, uploadFile, waitActive } from "./files.js";
 import { detail, mask } from "./mask.js";
 
@@ -61,9 +61,12 @@ export function countsVideo(usage) {
   );
 }
 
-// The model check, then the call through the order of AC-14, then AC-13's check. Gives `{text, model, attempts}`:
-// `attempts` holds the record of each attempt of the call, in the order made (AC-20).
-export async function ask(config, { wish, parts, source, providerText, notify }) {
+// The model check, then the call through the order of AC-14, or of AC-35 when `again` is true (the `best` order up to
+// and including `upTo`), then AC-13's check. Gives `{text, model, attempts, notice}`: `attempts` holds the record of
+// each attempt of the call, in the order made (AC-20); `notice` is AC-26's line, read against the stored `best`
+// order, or null.
+export async function ask(config, { wish, again = false, upTo, parts, source, providerText, notify }) {
+  if (typeof again !== "boolean") throw new Error(`again must be true or false, got ${again}`);
   let state;
   try {
     state = await ensureChecked(config);
@@ -71,7 +74,7 @@ export async function ask(config, { wish, parts, source, providerText, notify })
     if (error instanceof StateFault) throw new Failure({ step: "gemini", source, detail: detail(error.message, config.key) });
     throw error;
   }
-  const order = orderFor(state, config.plentyFirst, wish);
+  const order = again ? againOrder(state, upTo) : orderFor(state, config.plentyFirst, wish);
   const result = await callModels(config, { order, parts, limitMs: config.limits.attemptMs, providerText, onAttempt: notify });
   if (!result.ok) {
     // A key that Google refuses fails at step key, which names no source (AC-16, AC-28).
@@ -81,5 +84,5 @@ export async function ask(config, { wish, parts, source, providerText, notify })
   if (!countsVideo(result.usage)) {
     throw new Failure({ step: "check", source, detail: detail(`the answer of ${result.model} counts no video token: the model did not see the video`, config.key) });
   }
-  return { text: result.text, model: result.model, attempts: attemptRecords(result) };
+  return { text: result.text, model: result.model, attempts: attemptRecords(result), notice: noticeText(result, state.best) };
 }

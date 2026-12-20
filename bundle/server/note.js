@@ -1,7 +1,8 @@
-// The note: its name, its header, the check of its body, the look for a link's note and the write that never replaces.
+// The note: its name, its header, the check of its body, the look for a link's note, the write that never replaces,
+// and the replace of a note written again.
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link as fsLink, lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, link as fsLink, lstat, mkdir, readdir, rename as fsRename, rm, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
 
@@ -155,15 +156,19 @@ export async function findNoteOfLink(folder, id) {
   return null;
 }
 
+function checkName(name) {
+  if (name === "" || name !== basename(name) || name.includes("\\") || name.startsWith(".") || !name.endsWith(".md")) {
+    throw new Error(`the note name must be a plain file name that ends .md and does not start with a dot, got "${name}"`);
+  }
+}
+
 const writeFailure = (folder, why) => new Failure({ step: "write", source: folder, detail: `the notes folder ${folder} cannot be written: ${why}` });
 
 // The note is written to a temporary file in the folder, then put in place with a hard link, which never replaces a
 // file. A file system with no hard links gets a copy with COPYFILE_EXCL, which refuses a taken name the same way.
 // `link` is a parameter so that a test can stand in for such a file system.
 export async function writeNote(folder, name, text, link = fsLink) {
-  if (name === "" || name !== basename(name) || name.includes("\\") || name.startsWith(".") || !name.endsWith(".md")) {
-    throw new Error(`the note name must be a plain file name that ends .md and does not start with a dot, got "${name}"`);
-  }
+  checkName(name);
   try {
     await mkdir(folder, { recursive: true });
   } catch (error) {
@@ -187,6 +192,30 @@ export async function writeNote(folder, name, text, link = fsLink) {
         if (copyError.code === "EEXIST") return { status: "taken", name };
         throw writeFailure(folder, `${copyError.code ?? copyError.message}`);
       }
+    }
+    return { status: "written", name };
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+// AC-35: the one write that replaces a file. The note is written to a temporary file in the folder, then renamed over
+// the name in one step; a name that is not there yet is written the same way. The temporary file is removed in every
+// end. `rename` is a parameter so that a test can make the rename fail.
+export async function replaceNote(folder, name, text, rename = fsRename) {
+  checkName(name);
+  try {
+    await mkdir(folder, { recursive: true });
+  } catch (error) {
+    throw writeFailure(folder, `${error.code ?? error.message}`);
+  }
+  const temporary = join(folder, `.${randomBytes(8).toString("hex")}.tmp`);
+  try {
+    try {
+      await writeFile(temporary, text, { flag: "wx" });
+      await rename(temporary, join(folder, name));
+    } catch (error) {
+      throw writeFailure(folder, `${error.code ?? error.message}`);
     }
     return { status: "written", name };
   } finally {

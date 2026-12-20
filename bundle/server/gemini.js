@@ -274,6 +274,27 @@ export function attemptRecords(result) {
   return records;
 }
 
+// The kinds whose model may answer a later call: a busy model, a spent count, a slow answer. A gone name, one not on
+// the free tier and an item give the same answer again, or their cause is not known (S-33).
+const NOTICE_KINDS = ["busy", "limit", "timeout"];
+
+// AC-26: the one line that tells the user that a better model did not answer a call that answered: the failed names
+// asked of NOTICE_KINDS that stand above the answering name asked in the stored `best` order, in the order tried, each
+// with the words of its reason. Null when there is none, and when the answering name is not in `best`.
+export function noticeText(result, best) {
+  check(result.ok === true, "a notice needs a call that answered");
+  check(Array.isArray(best), "best must be a list of names");
+  const answered = best.indexOf(result.asked);
+  if (answered < 0) return null;
+  const above = result.attempts.filter((a) => {
+    const at = best.indexOf(a.model);
+    return NOTICE_KINDS.includes(a.kind) && at >= 0 && at < answered;
+  });
+  if (above.length === 0) return null;
+  const names = above.map((a) => `${a.model} (${reason(a)})`).join(", ");
+  return mask(`${result.model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`, null);
+}
+
 // AC-29: each model with its reason in plain words, then the earliest time to try again (a limit's reset, a busy
 // answer's Retry-After) in the machine's local time. Google's message stands in a limit's line only, and only when
 // the provider's text is kept (S-24). The text is one line and is not cut: a cut would lose the time.
