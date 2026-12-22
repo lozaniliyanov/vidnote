@@ -5,7 +5,7 @@ import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
 import { checkBody, findNoteOfLink, header, noteName, noteText, readHeader, replaceNote, writeNote } from "./note.js";
 import { readOembed, readWatchPage } from "./youtube.js";
-import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
+import { ask, linkItem, readPrompt, readSource, requireSettings, withUpload } from "./call.js";
 import { detail } from "./mask.js";
 import { endSentence, localDate } from "./util.js";
 
@@ -122,7 +122,7 @@ async function writeAgain(config, call, folder, name, fail, notify) {
 }
 
 export async function absorb(config, { source, project, order, again = false }, notify) {
-  requireKey(config);
+  requireSettings(config, source);
   // The clock is read once, so the file name and the header give the same date also when midnight passes.
   const now = config.now();
   const failAt = (step) => (why) => new Failure({ step, source, detail: detail(why, config.key) });

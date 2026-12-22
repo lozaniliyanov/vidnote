@@ -2,15 +2,16 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-// The manifest is the one place of the name and the version.
-export const { name: NAME, version: VERSION } = JSON.parse(
-  readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-);
+// The manifest is the one place of the name, the version and the range of minutes_per_model.
+const MANIFEST = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+export const { name: NAME, version: VERSION } = MANIFEST;
+const MINUTES = MANIFEST.user_config.minutes_per_model;
 
 export const ENV = Object.freeze({
   key: "GEMINI_API_KEY",
   notesFolder: "VIDNOTE_NOTES_FOLDER",
   plentyFirst: "VIDNOTE_PLENTY_FIRST",
+  minutesPerModel: "VIDNOTE_MINUTES_PER_MODEL",
   geminiBaseUrl: "VIDNOTE_GEMINI_BASE_URL",
   youtubeBaseUrl: "VIDNOTE_YOUTUBE_BASE_URL",
 });
@@ -18,9 +19,9 @@ export const ENV = Object.freeze({
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 const DEFAULT_YOUTUBE_BASE_URL = "https://www.youtube.com";
 
-// Each limit is a field of the configuration, so that a test shortens it.
+// Each limit is a field of the configuration, so that a test shortens it. The limit of one attempt is the user's: see
+// minutesPerModel.
 const LIMITS = Object.freeze({
-  attemptMs: 600_000,
   testCallMs: 60_000,
   orderCallMs: 60_000,
   listPageMs: 60_000,
@@ -75,15 +76,26 @@ function plentyFirst(env) {
   throw new Error(`the setting plenty_first must be true or false, got "${raw}"`);
 }
 
+// A host can start the server without checking the range, for example with a value typed into its settings file.
+function minutesPerModel(env) {
+  const raw = setValue(env, ENV.minutesPerModel);
+  const minutes = raw === null ? MINUTES.default : Number(raw);
+  if (minutes >= MINUTES.min && minutes <= MINUTES.max) return { attemptMs: minutes * 60_000, error: null };
+  const error = `the setting minutes_per_model must be a number from ${MINUTES.min} to ${MINUTES.max}, got "${raw}"`;
+  return { attemptMs: null, error };
+}
+
 export function readConfig(env, homeFolder) {
   const key = setValue(env, ENV.key);
+  const { attemptMs, error: minutesPerModelError } = minutesPerModel(env);
   return {
     key: key === null ? null : key.trim(),
     ...notesFolder(env, homeFolder),
     plentyFirst: plentyFirst(env),
+    minutesPerModelError,
     geminiBaseUrl: baseUrl(env, ENV.geminiBaseUrl, DEFAULT_GEMINI_BASE_URL),
     youtubeBaseUrl: baseUrl(env, ENV.youtubeBaseUrl, DEFAULT_YOUTUBE_BASE_URL),
     statePath: join(homeFolder, `.${NAME}`, "state.json"),
-    limits: { ...LIMITS },
+    limits: { ...LIMITS, attemptMs },
   };
 }

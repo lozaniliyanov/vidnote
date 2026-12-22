@@ -3,10 +3,10 @@
 import { readWatchPage } from "./youtube.js";
 import { checkRange } from "./source.js";
 import { mask } from "./mask.js";
-import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
+import { ask, linkItem, readPrompt, readSource, requireSettings, withUpload } from "./call.js";
 
 export async function look(config, { source, question, from, to, order: orderChoice }, notify) {
-  requireKey(config);
+  requireSettings(config, source);
   const parsed = readSource(source);
   const range = checkRange(parsed.kind, from, to, source);
   const prompt = readPrompt("look.md");

@@ -7,9 +7,19 @@ import { NAME } from "../server/config.js";
 const read = (rel) => JSON.parse(readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8"));
 const manifest = read("../manifest.json");
 
-test("the manifest declares exactly the three settings with type, sensitive, required and default", () => {
-  assert.deepEqual(Object.keys(manifest.user_config).sort(), ["gemini_api_key", "notes_folder", "plenty_first"]);
-  const { gemini_api_key: key, notes_folder: folder, plenty_first: plenty } = manifest.user_config;
+test("the manifest declares exactly the four settings with type, sensitive, required, default and range", () => {
+  assert.deepEqual(Object.keys(manifest.user_config).sort(), [
+    "gemini_api_key",
+    "minutes_per_model",
+    "notes_folder",
+    "plenty_first",
+  ]);
+  const {
+    gemini_api_key: key,
+    notes_folder: folder,
+    plenty_first: plenty,
+    minutes_per_model: minutes,
+  } = manifest.user_config;
   assert.equal(key.type, "string");
   assert.equal(key.sensitive, true);
   assert.equal(key.required, true);
@@ -20,6 +30,8 @@ test("the manifest declares exactly the three settings with type, sensitive, req
   assert.equal(plenty.type, "boolean");
   assert.equal(plenty.default, false);
   assert.notEqual(plenty.required, true);
+  assert.deepEqual([minutes.type, minutes.default, minutes.min, minutes.max], ["number", 5, 1, 10]);
+  assert.notEqual(minutes.required, true);
   for (const [name, s] of Object.entries(manifest.user_config)) {
     assert.equal(typeof s.title, "string", `${name}.title`);
     assert.equal(typeof s.description, "string", `${name}.description`);
@@ -31,6 +43,7 @@ test("the manifest passes each setting to its variable", () => {
     GEMINI_API_KEY: "${user_config.gemini_api_key}",
     VIDNOTE_NOTES_FOLDER: "${user_config.notes_folder}",
     VIDNOTE_PLENTY_FIRST: "${user_config.plenty_first}",
+    VIDNOTE_MINUTES_PER_MODEL: "${user_config.minutes_per_model}",
   });
   assert.equal(manifest.server.type, "node");
   assert.equal(manifest.server.entry_point, "server/index.js");

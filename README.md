@@ -97,6 +97,7 @@ they are.
 | `gemini_api_key` | Your key. Required. Stored as a secret. | none |
 | `notes_folder` | Where your notes go. Point it at a synced folder to have them on every computer. | `vidnote-notes` in your home folder |
 | `plenty_first` | Ask the models with the most free calls a day first, instead of the best ones. | `false` |
+| `minutes_per_model` | How long to wait for one Gemini model before the next one is asked: a number from 1 to 10. | `5` |
 
 A note is named `<date>-<video id>.md` for a link and `<date>-<file name>.md` for a file. The ranking of the models is
 kept in `.vidnote/state.json` in your home folder.

@@ -15,14 +15,20 @@ export function readPrompt(name) {
   return readFileSync(new URL(`../prompts/${name}`, import.meta.url), "utf8");
 }
 
-export function requireKey(config) {
-  if (typeof config.key === "string" && config.key !== "") return;
-  throw new Failure({
-    step: "key",
-    detail:
-      "the setting gemini_api_key is not set. Make a key at https://aistudio.google.com/apikey, then set it in the plugin's settings: " +
-      "in Claude Code, /plugin, the Installed tab, vidnote, Configure; in the Claude desktop app, Settings, Extensions, vidnote.",
-  });
+const WHERE_TO_SET =
+  "in the plugin's settings: in Claude Code, /plugin, the Installed tab, vidnote, Configure; in the Claude desktop app, Settings, Extensions, vidnote.";
+
+// Runs before anything else in absorb and look, so that a wrong setting costs no request.
+export function requireSettings(config, source) {
+  if (typeof config.key !== "string" || config.key === "") {
+    throw new Failure({
+      step: "key",
+      detail: `the setting gemini_api_key is not set. Make a key at https://aistudio.google.com/apikey, then set it ${WHERE_TO_SET}`,
+    });
+  }
+  if (config.minutesPerModelError !== null) {
+    throw new Failure({ step: "gemini", source, detail: `${config.minutesPerModelError}. Change it ${WHERE_TO_SET}` });
+  }
 }
 
 export function readSource(source) {

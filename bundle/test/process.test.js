@@ -15,10 +15,12 @@ import { ID, INTERACTIONS, KEY, LINK, OEMBED, WATCH, answer, flow, freshState } 
 const bundle = dirname(dirname(fileURLToPath(import.meta.url)));
 const manifest = JSON.parse(readFileSync(join(bundle, "manifest.json"), "utf8"));
 
-// Fills the placeholders of the manifest as an MCP host does.
+// Fills the placeholders of the manifest as an MCP host does. The placeholder of a setting that is not given stays.
 function launch(settings, extraEnv) {
   const fill = (text) =>
-    text.replace("${__dirname}", bundle).replace(/\$\{user_config\.(\w+)\}/g, (_, name) => settings[name]);
+    text
+      .replace("${__dirname}", bundle)
+      .replace(/\$\{user_config\.(\w+)\}/g, (placeholder, name) => settings[name] ?? placeholder);
   const { command, args, env } = manifest.server.mcp_config;
   const variables = Object.fromEntries(Object.entries(env).map(([k, v]) => [k, fill(v)]));
   const child = spawn(command === "node" ? process.execPath : command, args.map(fill), {
@@ -281,6 +283,21 @@ test("with a notes folder that is not absolute the process starts, and search_no
       assert.equal(refused.isError, true, name);
       assert.match(refused.content[0].text, new RegExp(`^${name} refused: .*notes_folder`), name);
     }
+  } finally {
+    await server.end();
+  }
+});
+
+test("with a minutes_per_model out of its range the process starts, and a video tool names the setting and the range", async () => {
+  // No server listens there: a call that is not refused reaches neither Google nor YouTube.
+  const nowhere = { VIDNOTE_GEMINI_BASE_URL: "http://127.0.0.1:9", VIDNOTE_YOUTUBE_BASE_URL: "http://127.0.0.1:9" };
+  const settings = { gemini_api_key: KEY, notes_folder: join(home, "none"), minutes_per_model: "60" };
+  const server = launch(settings, { ...HOME_ENV, ...nowhere });
+  try {
+    await server.open();
+    const refused = await server.call("look", { source: LINK });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /minutes_per_model must be a number from 1 to 10, got "60"/);
   } finally {
     await server.end();
   }

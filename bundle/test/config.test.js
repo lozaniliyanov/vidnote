@@ -45,6 +45,24 @@ test("plenty_first true and false are read, another value throws and names the s
   }
 });
 
+test("minutes_per_model sets the limit of one attempt: 5 when not set, else a number from 1 to 10", () => {
+  for (const [value, ms] of [
+    [undefined, 300_000],
+    ["${user_config.minutes_per_model}", 300_000],
+    ["1", 60_000],
+    ["2.5", 150_000],
+    ["10", 600_000],
+  ]) {
+    const c = readConfig({ [ENV.minutesPerModel]: value }, HOME);
+    assert.equal(c.limits.attemptMs, ms, value);
+    assert.equal(c.minutesPerModelError, null, value);
+  }
+  for (const bad of ["0.9", "10.1", "-5", "five", "Infinity"]) {
+    const c = readConfig({ [ENV.minutesPerModel]: bad }, HOME);
+    assert.equal(c.minutesPerModelError, `the setting minutes_per_model must be a number from 1 to 10, got "${bad}"`);
+  }
+});
+
 test("the two base URLs default, are read as given, and throw naming their variable when not http or https", () => {
   const d = readConfig({}, HOME);
   assert.equal(d.geminiBaseUrl, "https://generativelanguage.googleapis.com");
@@ -64,7 +82,7 @@ test("the two base URLs default, are read as given, and throw naming their varia
 test("the limits are fields of the configuration, each with its default value", () => {
   const c = readConfig({}, HOME);
   assert.deepEqual(c.limits, {
-    attemptMs: 600_000,
+    attemptMs: 300_000,
     testCallMs: 60_000,
     orderCallMs: 60_000,
     listPageMs: 60_000,

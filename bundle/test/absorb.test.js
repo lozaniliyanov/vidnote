@@ -85,6 +85,25 @@ test("with no key, absorb and look fail at step key first; the text says how to 
   });
 });
 
+test("a minutes_per_model out of its range fails absorb and look before any request; the text says where to set it", async () => {
+  await flow(async (ctx) => {
+    const config = ctx.config({ minutesPerModelError: "the setting minutes_per_model is wrong" });
+    for (const [tool, call] of [
+      ["absorb", absorb(config, { source: LINK }, noop)],
+      ["look", look(config, { source: LINK }, noop)],
+    ]) {
+      const f = await failed(call, tool);
+      assert.equal(f.step, "gemini", tool);
+      assert.match(
+        f.text,
+        /the setting minutes_per_model is wrong\. .*Claude Code.*Configure.*desktop app.*Extensions/,
+        tool,
+      );
+    }
+    assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
+  });
+});
+
 test("over one failed and one good call, the key's value is in no result and no log line", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();

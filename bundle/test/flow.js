@@ -70,6 +70,7 @@ export async function flow(fn, { state = freshState() } = {}) {
       notesFolder: folder,
       notesFolderError: null,
       plentyFirst: false,
+      minutesPerModelError: null,
       geminiBaseUrl: gemini.baseUrl,
       youtubeBaseUrl: youtube.baseUrl,
       statePath,
