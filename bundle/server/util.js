@@ -18,6 +18,9 @@ export function parseJson(text) {
 // One space for each line break.
 export const oneLine = (text) => text.replace(/\r\n|[\n\u000B\u000C\r\u0085\u2028\u2029]/g, " ");
 
+// Adds a full stop when the text has none, so that a sentence can follow it.
+export const endSentence = (text) => (text.endsWith(".") ? text : `${text}.`);
+
 const pad = (n, width) => String(n).padStart(width, "0");
 
 // yyyy-mm-dd in the time zone of this computer.

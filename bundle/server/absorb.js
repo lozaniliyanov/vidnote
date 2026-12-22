@@ -7,16 +7,16 @@ import { checkBody, findNoteOfLink, header, noteName, noteText, readHeader, repl
 import { readOembed, readWatchPage } from "./youtube.js";
 import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
 import { detail } from "./mask.js";
-import { localDate } from "./util.js";
+import { endSentence, localDate } from "./util.js";
+
+// Makes the handler for a failed read of `what`.
+const cannotRead = (what, fail) => (error) => {
+  throw fail(`${what} cannot be read: ${error.code ?? error.message}`);
+};
 
 // Reads a saved note. `model` is left out when the note's header names none.
 async function readSaved(folder, name, fail) {
-  let text;
-  try {
-    text = await readFile(join(folder, name), "utf8");
-  } catch (error) {
-    throw fail(`the note ${name} in the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
-  }
+  const text = await readFile(join(folder, name), "utf8").catch(cannotRead(`the note ${name} in the notes folder ${folder}`, fail));
   const model = readHeader(text)?.model;
   return model === undefined ? { file_name: name, text } : { file_name: name, text, model };
 }
@@ -26,25 +26,20 @@ async function readSaved(folder, name, fail) {
 // shows no text of any other file.
 async function inPlace(folder, name, link, fail) {
   const notThis = () => fail(`the name ${name} in the notes folder ${folder} is taken by something that is not the note of this link`);
-  let info;
-  try {
-    info = await lstat(join(folder, name));
-  } catch (error) {
-    throw fail(`the note ${name} in the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
-  }
+  const info = await lstat(join(folder, name)).catch(cannotRead(`the note ${name} in the notes folder ${folder}`, fail));
   if (!info.isFile()) throw notThis();
   const note = await readSaved(folder, name, fail);
   if (readHeader(note.text)?.link !== link) throw notThis();
   return note;
 }
 
-async function taken(path, fail, folder) {
+async function taken(folder, name, fail) {
   try {
-    await stat(path);
+    await stat(join(folder, name));
     return true;
   } catch (error) {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return false;
-    throw fail(`the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
+    return cannotRead(`the notes folder ${folder}`, fail)(error);
   }
 }
 
@@ -63,85 +58,84 @@ async function checkFolder(folder, fail) {
 
 // `again` works on a link only: a file's note is known by date and file name alone, so two videos named video.mp4
 // would replace each other. It asks only better models, which has a meaning in the best order only.
-function checkAgain(again, parsed, orderChoice, source, key) {
-  if (again !== true) return;
-  const refuse = (why) => new Failure({ step: "source", source, detail: detail(why, key) });
+function checkAgain(parsed, order, refuse) {
   if (parsed.kind !== "link") throw refuse("again works on a link only");
-  if (orderChoice === "plenty") throw refuse("again goes through the best order: leave out order, or give best");
+  if (order === "plenty") throw refuse("again goes through the best order: leave out order, or give best");
 }
 
-export async function absorb(config, { source, project, order: orderChoice, again = false }, notify) {
+// What the note's header says about the video itself.
+async function describe(config, parsed, source) {
+  if (parsed.kind === "link") {
+    const { title, author } = await readOembed(config, parsed.link, source);
+    return { title, link: parsed.link, author, ...(await readWatchPage(config, parsed.id)) };
+  }
+  const file = basename(parsed.path);
+  // A file named " .mp4" has a blank stem, and a note needs a title.
+  const stem = basename(file, extname(file));
+  return { title: stem.trim() === "" ? file : stem, file };
+}
+
+// Has a model watch the video, and gives the note as the tool's result shows it, still without a file name.
+async function makeNote(config, { source, parsed, now, project, order, again, upTo }, notify) {
+  const about = await describe(config, parsed, source);
+  const prompt = { type: "text", text: readPrompt("absorb.md") };
+  const watch = (video) => ask(config, { orderChoice: order, again, upTo, parts: [prompt, video], source, keepProviderText: true, notify });
+  const isLink = parsed.kind === "link";
+  const answer = isLink ? await watch(linkItem(parsed, { lengthSeconds: about.lengthSeconds })) : await withUpload(config, parsed, source, watch);
+  const { model, attempts, notice } = answer;
+  const body = checkBody(answer.text, source);
+  const text = noteText(header({ ...about, absorbed: localDate(now), project, model }), body);
+  // The notice advises a call with `again`, which a file's note cannot have.
+  return { text, model, attempts, ...(isLink && notice !== null ? { notice } : {}) };
+}
+
+// `write` is writeNote or replaceNote. Its failure names the folder as the source, and the user gave the video.
+async function save(write, folder, name, text, fail) {
+  try {
+    return (await write(folder, name, text)).status;
+  } catch (error) {
+    throw error instanceof Failure ? fail(error.detail) : error;
+  }
+}
+
+// Replaces the saved note `name` by one of a better model. The new note keeps the project when the call gives none.
+async function writeAgain(config, call, folder, name, fail, notify) {
+  try {
+    const old = readHeader((await readSaved(folder, name, fail)).text);
+    const note = await makeNote(config, { ...call, project: call.project ?? old?.project, upTo: old?.model }, notify);
+    await save(replaceNote, folder, name, note.text, fail);
+    return { file_name: name, ...note };
+  } catch (error) {
+    if (!(error instanceof Failure)) throw error;
+    throw new Failure({ step: error.step, source: error.source, detail: `${endSentence(error.detail)} The saved note ${name} stays.` });
+  }
+}
+
+export async function absorb(config, { source, project, order, again = false }, notify) {
   requireKey(config);
   // The clock is read once, so the file name and the header give the same date also when midnight passes.
   const now = config.now();
+  const failAt = (step) => (why) => new Failure({ step, source, detail: detail(why, config.key) });
+  const refuse = failAt("source");
+  const fail = failAt("write");
+
   const parsed = readSource(source);
-  checkAgain(again, parsed, orderChoice, source, config.key);
-  const fail = (why) => new Failure({ step: "write", source, detail: detail(why, config.key) });
-  if (config.notesFolder === null) throw fail(config.notesFolderError);
+  const isLink = parsed.kind === "link";
+  if (again) checkAgain(parsed, order, refuse);
   const folder = config.notesFolder;
+  if (folder === null) throw fail(config.notesFolderError);
+  const call = { source, parsed, now, project, order, again };
+
+  const saved = isLink ? await findNoteOfLink(folder, parsed.id).catch(cannotRead(`the notes folder ${folder}`, fail)) : null;
+  if (saved !== null && again) return writeAgain(config, call, folder, saved, fail, notify);
+  if (saved !== null) return { ...(await readSaved(folder, saved, fail)), attempts: [] };
+
   const name = noteName(parsed, now);
-
-  // The saved note that `again` replaces. Only the models above its model in the best order are asked.
-  let replaced = null;
-  if (parsed.kind === "link") {
-    let found;
-    try {
-      found = await findNoteOfLink(folder, parsed.id);
-    } catch (error) {
-      throw fail(`the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
-    }
-    if (found !== null && again === true) {
-      const note = await readSaved(folder, found, fail);
-      replaced = { name: found, model: note.model, project: readHeader(note.text)?.project };
-    } else if (found !== null) {
-      return { ...(await readSaved(folder, found, fail)), attempts: [] };
-    }
-  } else if (await taken(join(folder, name), fail, folder)) {
-    throw new Failure({ step: "source", source, detail: detail(`the note ${name} is already in the notes folder ${folder}`, config.key) });
-  }
-  try {
-    await checkFolder(folder, fail);
-
-    // A note written again keeps its project when the call gives none.
-    const fields = { absorbed: localDate(now), project: project ?? replaced?.project };
-    if (parsed.kind === "link") {
-      const { title, author } = await readOembed(config, parsed.link, source);
-      const { lengthSeconds, published } = await readWatchPage(config, parsed.id);
-      Object.assign(fields, { title, link: parsed.link, author, published, lengthSeconds });
-    } else {
-      const file = basename(parsed.path);
-      // A file named " .mp4" has a blank stem, and a note needs a title.
-      const stem = basename(file, extname(file));
-      Object.assign(fields, { title: stem.trim() === "" ? file : stem, file });
-    }
-
-    const prompt = readPrompt("absorb.md");
-    const run = async (item) => {
-      const answer = await ask(config, {
-        orderChoice, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, keepProviderText: true, notify,
-      });
-      const body = checkBody(answer.text, source);
-      const text = noteText(header({ ...fields, model: answer.model }), body);
-      // The notice advises a call with `again`, which a file's note cannot have.
-      const notice = parsed.kind === "link" && answer.notice !== null ? { notice: answer.notice } : {};
-      const target = replaced === null ? name : replaced.name;
-      let written;
-      try {
-        written = replaced === null ? await writeNote(folder, name, text) : await replaceNote(folder, replaced.name, text);
-      } catch (error) {
-        if (error instanceof Failure) throw fail(error.detail);
-        throw error;
-      }
-      if (written.status === "written") return { file_name: target, text, model: answer.model, attempts: answer.attempts, ...notice };
-      // The name was taken during the call. For a link, the note there is about the same video, so it is returned.
-      if (parsed.kind === "link") return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: answer.attempts };
-      throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
-    };
-    if (parsed.kind === "link") return await run(linkItem(parsed, { lengthSeconds: fields.lengthSeconds }));
-    return await withUpload(config, parsed, source, run);
-  } catch (error) {
-    if (replaced === null || !(error instanceof Failure)) throw error;
-    const text = `${error.detail} The saved note ${replaced.name} stays.`;
-    throw error.step === "key" ? new Failure({ step: "key", detail: text }) : new Failure({ step: error.step, source: error.source, detail: text });
-  }
+  if (!isLink && (await taken(folder, name, fail))) throw refuse(`the note ${name} is already in the notes folder ${folder}`);
+  await checkFolder(folder, fail);
+  const note = await makeNote(config, call, notify);
+  if ((await save(writeNote, folder, name, note.text, fail)) === "written") return { file_name: name, ...note };
+  // The name was taken during the call. For a link, the note there is about the same video, so it is returned.
+  if (isLink) return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: note.attempts };
+  throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
 }

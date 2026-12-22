@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { absorb } from "../server/absorb.js";
 import { look } from "../server/look.js";
@@ -11,7 +11,7 @@ import { readState } from "../server/state.js";
 import {
   ABSORB_PROMPT, BODY, FILE_NAME, FILE_URI, ID, INTERACTIONS, KEY, LINK, NOW, UPLOAD, WATCH, answer, flow, freshState,
 } from "./flow.js";
-import { CAN_SYMLINK, blockReplace } from "./platform.js";
+import { CAN_SYMLINK, blockReplace, withFs } from "./platform.js";
 
 const DATE = localDate(NOW);
 const NOTE = `${DATE}-${ID}.md`;
@@ -332,6 +332,43 @@ test("a refused chunk and a file name that is not files/<id> fail at step upload
   }
 });
 
+test("a video file that goes away or is locked after its check fails at step upload, naming the file and the reason", async () => {
+  const locked = () => Object.assign(new Error("resource busy or locked"), { code: "EBUSY" });
+  const start = (ctx, during = () => {}) => ctx.gemini.queue("POST", UPLOAD, () => {
+    during();
+    return { headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` } };
+  });
+  const rows = [
+    ["removed before the upload", "ENOENT", 0, (ctx, path, call) => withFs("stat", (stat) => (p) => {
+      if (p === path) rmSync(path);
+      return stat(p);
+    }, call)],
+    ["removed while the start request is open", "ENOENT", 1, (ctx, path, call) => {
+      start(ctx, () => rmSync(path));
+      return call();
+    }],
+    ["locked when it is read", "EBUSY", 1, (ctx, path, call) => {
+      start(ctx);
+      return withFs("open", (open) => async (...args) => {
+        const handle = await open(...args);
+        if (args[0] === path) handle.read = async () => { throw locked(); };
+        return handle;
+      }, call);
+    }],
+  ];
+  for (const [what, code, requests, run] of rows) {
+    await flow(async (ctx) => {
+      const path = ctx.videoFile();
+      const f = await failed(run(ctx, path, () => absorb(ctx.config(), { source: path }, noop)));
+      assert.equal(f.step, "upload", what);
+      assert.equal(f.source, path, what);
+      assert.equal(f.detail, `the upload to Google failed: the file cannot be read (${code}): ${path}`, what);
+      assert.equal(ctx.gemini.requests.length, requests, what);
+      assert.equal(listing(ctx.folder), null, what);
+    });
+  }
+});
+
 test("a failed delete is one log line and the note stands", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload({ remove: { status: 500, body: "broken" } });
@@ -434,6 +471,7 @@ test("a name taken during the call by a symbolic link or by another video's note
       writeFileSync(outside, `---\ntitle: "Out"\nlink: "${LINK}"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\n${SECRET}\n`);
       symlinkSync(outside, join(ctx.folder, NOTE));
     }]] : []),
+    ["a folder", (ctx) => mkdirSync(join(ctx.folder, NOTE))],
     ["a regular file whose header names another link", (ctx) => writeFileSync(join(ctx.folder, NOTE), other)],
   ];
   for (const [what, plant] of rows) {
@@ -690,6 +728,36 @@ test("a failed again leaves the notes folder as it was, the saved note byte for 
   }
 });
 
+test("a failure of again ends its own text with a full stop before the sentence about the saved note", async () => {
+  await flow(async (ctx) => {
+    save(ctx, savedText("gemini-c"));
+    ctx.queueLink({ oembed: { status: 500, body: "" }, watch: null });
+    const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop));
+    assert.equal(f.step, "source");
+    assert.equal(f.detail, `YouTube gives no title for ${LINK}: oEmbed answered 500. The saved note ${SAVED} stays.`);
+  }, THREE);
+});
+
+test("again on a saved note that cannot be read, and with a refused key, names the saved note too", async () => {
+  await flow(async (ctx) => {
+    save(ctx, savedText("gemini-c"));
+    const held = () => async () => { throw Object.assign(new Error("in use"), { code: "EBUSY" }); };
+    const unread = await failed(withFs("readFile", held, () => absorb(ctx.config(), { source: LINK, again: true }, noop)));
+    assert.equal(unread.step, "write");
+    assert.equal(unread.detail, `the note ${SAVED} in the notes folder ${ctx.folder} cannot be read: EBUSY. The saved note ${SAVED} stays.`);
+    assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
+
+    const badKey = JSON.parse(readFileSync(new URL("./fixtures/gemini/gemini-400-badkey.json", import.meta.url), "utf8"));
+    ctx.queueLink();
+    ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: badKey });
+    ctx.gemini.queue("GET", "/v1beta/models", { status: 400, body: badKey });
+    const refused = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop));
+    assert.equal(refused.step, "key");
+    assert.equal(refused.source, undefined);
+    assert.ok(refused.detail.endsWith(`. The saved note ${SAVED} stays.`), refused.detail);
+  }, THREE);
+});
+
 test("again on a note by the best model fails at step gemini with no attempt and leaves the folder as it was", async () => {
   await flow(async (ctx) => {
     const before = savedText("gemini-a");
@@ -812,5 +880,16 @@ test("notice names the better models that were busy, and only when this call wro
     const r = await absorb(ctx.config(), { source: LINK }, noop);
     assert.equal(r.text, inPlace);
     assert.equal("notice" in r, false, "the note in place");
+  }, THREE);
+});
+
+test("a note written again has a notice when a better model was busy", async () => {
+  await flow(async (ctx) => {
+    save(ctx, savedText("gemini-c"));
+    ctx.queueLink();
+    ctx.gemini.queue("POST", INTERACTIONS, busy());
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
+    const r = await absorb(ctx.config(), { source: LINK, again: true }, noop);
+    assert.equal(r.notice, "gemini-b wrote this note. Did not answer: gemini-a (busy). To ask again later, call absorb with again: true.");
   }, THREE);
 });

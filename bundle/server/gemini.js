@@ -2,7 +2,7 @@
 // an exception, so that the caller can name every attempt.
 import { request, RequestTimeout, ConnectionLost } from "./http.js";
 import { detail, mask } from "./mask.js";
-import { isObject, localDate, oneLine, parseJson } from "./util.js";
+import { endSentence, isObject, localDate, oneLine, parseJson } from "./util.js";
 
 const INTERACTIONS = "/v1beta/interactions";
 const MODELS = "/v1beta/models";
@@ -244,7 +244,7 @@ function reason(attempt) {
 function endText(ending, before) {
   if (before.length === 0) return ending;
   const lines = before.map((a) => `${a.model}: ${reason(a)}`).join("; ");
-  return `${ending}${ending.endsWith(".") ? "" : "."} Tried before it: ${lines}.`;
+  return `${endSentence(ending)} Tried before it: ${lines}.`;
 }
 
 // The attempts as a tool's result shows them, in the order made, with no text from Google.

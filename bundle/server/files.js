@@ -31,7 +31,11 @@ export async function uploadFile(config, file, source) {
   const fail = (why) => failure(config, source, why);
   const base = config.geminiBaseUrl;
   const send = (url, headers, body) => request({ method: "POST", url, headers, body, limitMs: config.limits.uploadRequestMs }, [base]);
-  const size = (await stat(file.path)).size;
+  // The file was checked before, but another program can delete or lock it at any time.
+  const unreadable = (error) => {
+    throw fail(`the file cannot be read (${error.code ?? error.message}): ${file.path}`);
+  };
+  const { size } = await stat(file.path).catch(unreadable);
 
   let start;
   try {
@@ -55,7 +59,7 @@ export async function uploadFile(config, file, source) {
   if (typeof url !== "string" || url === "") throw fail("the start gave no upload address");
 
   const chunkBytes = config.limits.uploadChunkBytes;
-  const handle = await open(file.path, "r");
+  const handle = await open(file.path, "r").catch(unreadable);
   let last;
   try {
     let offset = 0;
@@ -63,7 +67,7 @@ export async function uploadFile(config, file, source) {
     do {
       const length = Math.min(chunkBytes, size - offset);
       const chunk = Buffer.alloc(length);
-      const { bytesRead } = await handle.read(chunk, 0, length, offset);
+      const { bytesRead } = await handle.read(chunk, 0, length, offset).catch(unreadable);
       if (bytesRead !== length) throw fail(`the file ${file.path} changed while it was read`);
       const final = offset + length >= size;
       try {
