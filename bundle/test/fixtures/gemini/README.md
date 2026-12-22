@@ -13,8 +13,6 @@ for its own client tests. Each names its kind: captured live (with its date), or
 - `gemini-429-rate-limit.json`: inferred; a documented table, the body written from it (aistudio.google.com/docs/api-errors, read 2026-12-05).
 - `gemini-503.json`: inferred; the same documented table.
 - `gemini-403.json`: inferred; the same documented table.
-- `gemini-404-retired.json`: captured live 2026-12-06 (a retired model: 404 `not_found` that names the successor); the
-  whole capture, `{recorded, model, call, status, headers, body}`, unedited.
 - `gemini-503-busy.json`: captured live 2026-12-06 (high demand, `Retry-After: 30`); whole capture, unedited.
 - `gemini-429-daily.json`: captured live 2026-12-06 (the free daily count spent, "per day" in the message,
   `Retry-After` to midnight Pacific); whole capture, unedited.

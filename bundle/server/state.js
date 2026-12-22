@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
-export const VERDICTS = Object.freeze(["usable", "alias", "refused", "undecided"]);
+const VERDICTS = Object.freeze(["usable", "alias", "refused", "undecided"]);
 
 // The two names that answered our request on 19/12/2026 (AC-19).
 const FIRST_BEST = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];

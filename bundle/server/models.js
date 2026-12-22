@@ -22,7 +22,6 @@ export class StateFault extends Error {
   constructor(message) {
     super(`${message}; removing the file starts the model check again`);
     this.name = "StateFault";
-    this.step = "gemini";
   }
 }
 
@@ -126,7 +125,7 @@ async function testCall(config, name) {
     order: [name],
     parts: [{ type: "text", text: prompt }, { type: "video", data: MODEL_CHECK_CLIP_BASE64, mime_type: "video/mp4" }],
     limitMs: config.limits.testCallMs,
-    providerText: "kept",
+    keepProviderText: true,
     onAttempt: () => {},
   });
 }
@@ -139,7 +138,7 @@ async function askOrders(config, best, asked) {
     order: best,
     parts: [{ type: "text", text: template.replace(NAMES, asked.join(", ")) }],
     limitMs: config.limits.orderCallMs,
-    providerText: "kept",
+    keepProviderText: true,
     onAttempt: () => {},
   });
   return result.ok ? readOrders(result.text, asked) : null;

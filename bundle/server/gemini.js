@@ -5,7 +5,6 @@ import { request, RequestTimeout, ConnectionLost } from "./http.js";
 import { detail, mask } from "./mask.js";
 
 export const KINDS = Object.freeze(["limit", "busy", "gone", "not_free", "timeout", "item", "recitation"]);
-const PROVIDER_TEXT = ["kept", "left_out"];
 
 const INTERACTIONS = "/v1beta/interactions";
 const MODELS = "/v1beta/models";
@@ -64,7 +63,7 @@ function tokens(usage, field) {
 
 // The answer of a 200: the text of the `model_output` steps, the model and the usage as Google gave it (its
 // `*_tokens_by_modality` lists stay for the check of AC-13). Throws naming the fault.
-export function readAnswer(text) {
+function readAnswer(text) {
   const root = parseJson(text);
   check(isObject(root), "the answer is not JSON");
   check(root.status === "completed", `status ${root.status}`);
@@ -141,9 +140,9 @@ function send(config, method, path, limitMs, body) {
 
 // The rules of one attempt, in the order of AC-15's rules. It gives the attempt and
 // whether the next model is taken; `end` holds the call's end when the attempt ends the call.
-async function attempt(config, model, body, limitMs, providerText) {
+async function attempt(config, model, body, limitMs, keepProviderText) {
   const key = config.key;
-  const kept = (text) => (providerText === "kept" ? detail(text, key) : "");
+  const kept = (text) => (keepProviderText ? detail(text, key) : "");
   const made = (kind, status, text, extra = {}) => ({
     model, kind, daily: false, status, reset: null, retryAfter: null, text, ...extra,
   });
@@ -229,12 +228,12 @@ async function keyCheck(config, model, status, statusText, text, limitMs, made, 
 // attempt in the order made: `{model, kind, daily, status, reset, retryAfter, text, seconds}`; `reset` is a Date for
 // a `limit` only, `retryAfter` a Date for a `busy` answer that gave the header in whole seconds, `text` the masked
 // provider's text ("" when left out), `seconds` the attempt's length in whole seconds (AC-20).
-export async function callModels(config, { order, parts, limitMs, providerText, onAttempt }) {
+export async function callModels(config, { order, parts, limitMs, keepProviderText, onAttempt }) {
   checkConfig(config);
   check(Array.isArray(order) && order.length > 0 && order.every((n) => typeof n === "string" && n !== ""), "order must be a non-empty list of names");
   check(Array.isArray(parts) && parts.length > 0, "parts must be a non-empty list");
   check(Number.isInteger(limitMs) && limitMs > 0, "limitMs must be a whole number above 0");
-  check(PROVIDER_TEXT.includes(providerText), `providerText must be one of ${PROVIDER_TEXT.join(", ")}`);
+  check(typeof keepProviderText === "boolean", "keepProviderText must be true or false");
   check(typeof onAttempt === "function", "onAttempt must be a function");
 
   const attempts = [];
@@ -242,7 +241,7 @@ export async function callModels(config, { order, parts, limitMs, providerText, 
     onAttempt({ model, number: index + 1, total: order.length });
     const body = JSON.stringify({ model, input: parts, generation_config: { thinking_level: "high" } });
     const started = config.now();
-    const result = await attempt(config, model, body, limitMs, providerText);
+    const result = await attempt(config, model, body, limitMs, keepProviderText);
     // A clock that was set back during the attempt gives 0, never a negative length.
     const seconds = Math.max(0, Math.round((config.now().getTime() - started.getTime()) / 1000));
     const status = result.answer ? "200" : result.failed ? result.failed.status : result.end.step === "key" ? "key refused" : "refused";
@@ -256,7 +255,7 @@ export async function callModels(config, { order, parts, limitMs, providerText, 
     }
     attempts.push({ ...result.failed, seconds });
   }
-  return { ok: false, step: "gemini", detail: failureText(attempts, providerText), attempts };
+  return { ok: false, step: "gemini", detail: failureText(attempts, keepProviderText), attempts };
 }
 
 const REASONS = {
@@ -316,12 +315,12 @@ export function noticeText(result, best) {
 // AC-29: each model with its reason in plain words, then the earliest time to try again (a limit's reset, a busy
 // answer's Retry-After) in the machine's local time. Google's message stands in a limit's line only, and only when
 // the provider's text is kept (S-24). The text is one line and is not cut: a cut would lose the time.
-export function failureText(attempts, providerText) {
+export function failureText(attempts, keepProviderText) {
   check(Array.isArray(attempts) && attempts.length > 0, "attempts must be a non-empty list");
-  check(PROVIDER_TEXT.includes(providerText), `providerText must be one of ${PROVIDER_TEXT.join(", ")}`);
+  check(typeof keepProviderText === "boolean", "keepProviderText must be true or false");
   const lines = attempts.map((a) => {
     const words = reason(a);
-    const google = a.kind === "limit" && providerText === "kept" && a.text ? ` (Google: ${a.text})` : "";
+    const google = a.kind === "limit" && keepProviderText && a.text ? ` (Google: ${a.text})` : "";
     return `${a.model}: ${words}${google}`;
   });
   const times = attempts

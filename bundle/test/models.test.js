@@ -366,7 +366,6 @@ test("absorb-addon-v1 S-22: a state file that cannot be read or written fails at
     writeFileSync(broken, "{ not json");
     await assert.rejects(ensureChecked(config(fake, broken)), (e) => {
       assert.ok(e instanceof StateFault);
-      assert.equal(e.step, "gemini");
       assert.ok(e.message.includes(broken), e.message);
       assert.match(e.message, /remov/);
       return true;
@@ -381,7 +380,7 @@ test("absorb-addon-v1 S-22: a state file that cannot be read or written fails at
     try {
       fake.queue("GET", LIST, listOf(["m"]));
       fake.queue("POST", PATH, word("m"));
-      await assert.rejects(ensureChecked(config(fake, unwritable)), (e) => e instanceof StateFault && e.step === "gemini" && e.message.includes(unwritable));
+      await assert.rejects(ensureChecked(config(fake, unwritable)), (e) => e instanceof StateFault && e.message.includes(unwritable));
       assert.equal(fake.requestsFor("GET", LIST).length, 1);
     } finally {
       chmodSync(dirname(unwritable), 0o755);

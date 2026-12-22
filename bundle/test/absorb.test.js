@@ -10,7 +10,7 @@ import { readState } from "../server/state.js";
 import {
   ABSORB_PROMPT, BODY, FILE_NAME, FILE_URI, ID, INTERACTIONS, KEY, LINK, NOW, UPLOAD, WATCH, answer, flow, freshState,
 } from "./flow.js";
-import { CAN_SYMLINK } from "./platform.js";
+import { CAN_SYMLINK, blockReplace } from "./platform.js";
 
 const DATE = localDate(NOW);
 const NOTE = `${DATE}-${ID}.md`;
@@ -546,6 +546,22 @@ test("absorb-addon-v1 AC-17: a first call runs the model check, then its attempt
   );
 });
 
+test("absorb-addon-v1 S-22: a state file that cannot be read fails absorb at step gemini and names the file", async () => {
+  await flow(
+    async (ctx) => {
+      mkdirSync(join(ctx.statePath, ".."));
+      writeFileSync(ctx.statePath, "{ not json");
+      ctx.queueLink();
+      const f = await failed(absorb(ctx.config(), { source: LINK }, noop));
+      assert.equal(f.step, "gemini");
+      assert.equal(f.source, LINK);
+      assert.ok(f.detail.includes("state.json"), f.detail);
+      assert.equal(ctx.gemini.requests.length, 0);
+    },
+    { state: null },
+  );
+});
+
 test("absorb-addon-v1 AC-30: over an absorb of a link, an absorb of a file and a look, every request went to one of the two bases", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
@@ -646,17 +662,15 @@ test("absorb-addon-v1 AC-35: a failed again leaves the notes folder as it was, t
     }, "gemini", ["gemini-a", "gemini-b"]],
     ["an answer with no video token", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", BODY, { video: false })), "check", ["gemini-a"]],
     ["a body with a fault", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "# Title\n")), "check", ["gemini-a"]],
-    ["a failed rename", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a")), "write", ["gemini-a"]],
+    ["a failed replace", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a")), "write", ["gemini-a"], true],
   ];
-  const refusing = async () => {
-    throw Object.assign(new Error("not permitted"), { code: "EACCES" });
-  };
-  for (const [what, queue, step, asked] of rows) {
+  for (const [what, queue, step, asked, blocked] of rows) {
     await flow(async (ctx) => {
       keep(ctx, before);
       ctx.queueLink();
       queue(ctx);
-      const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop, refusing));
+      const unblock = blocked ? blockReplace(ctx.folder, KEPT) : () => {};
+      const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop)).finally(unblock);
       assert.equal(f.step, step, what);
       assert.equal(f.source, LINK, what);
       assert.deepEqual(ctx.sent().map((b) => b.model), asked, what);

@@ -52,7 +52,7 @@ export async function withUpload(config, parsed, source, use) {
 
 // S-19: a video token is an entry whose modality is video in any letter case with tokens above 0, in any key of
 // usage that ends `_tokens_by_modality`.
-export function countsVideo(usage) {
+function countsVideo(usage) {
   return Object.entries(usage ?? {}).some(
     ([key, list]) =>
       key.endsWith("_tokens_by_modality") &&
@@ -65,7 +65,7 @@ export function countsVideo(usage) {
 // above `upTo`; a call fails here when there is none), then AC-13's check. Gives `{text, model, attempts, notice}`: `attempts` holds the record of
 // each attempt of the call, in the order made (AC-20); `notice` is AC-26's line, read against the stored `best`
 // order, or null.
-export async function ask(config, { wish, again = false, upTo, parts, source, providerText, notify }) {
+export async function ask(config, { wish, again = false, upTo, parts, source, keepProviderText, notify }) {
   if (typeof again !== "boolean") throw new Error(`again must be true or false, got ${again}`);
   let state;
   try {
@@ -80,7 +80,7 @@ export async function ask(config, { wish, again = false, upTo, parts, source, pr
     const why = `${upTo} wrote the kept note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file.`;
     throw new Failure({ step: "gemini", source, detail: detail(why, config.key) });
   }
-  const result = await callModels(config, { order, parts, limitMs: config.limits.attemptMs, providerText, onAttempt: notify });
+  const result = await callModels(config, { order, parts, limitMs: config.limits.attemptMs, keepProviderText, onAttempt: notify });
   if (!result.ok) {
     // A key that Google refuses fails at step key, which names no source (AC-16, AC-28).
     const detailText = mask(result.detail, config.key);

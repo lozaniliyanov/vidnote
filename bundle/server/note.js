@@ -2,7 +2,7 @@
 // and the replace of a note written again.
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link as fsLink, lstat, mkdir, readdir, rename as fsRename, rm, writeFile } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
 
@@ -166,8 +166,7 @@ const writeFailure = (folder, why) => new Failure({ step: "write", source: folde
 
 // The note is written to a temporary file in the folder, then put in place with a hard link, which never replaces a
 // file. A file system with no hard links gets a copy with COPYFILE_EXCL, which refuses a taken name the same way.
-// `link` is a parameter so that a test can stand in for such a file system.
-export async function writeNote(folder, name, text, link = fsLink) {
+export async function writeNote(folder, name, text) {
   checkName(name);
   try {
     await mkdir(folder, { recursive: true });
@@ -201,8 +200,8 @@ export async function writeNote(folder, name, text, link = fsLink) {
 
 // AC-35: the one write that replaces a file. The note is written to a temporary file in the folder, then renamed over
 // the name in one step; a name that is not there yet is written the same way. The temporary file is removed in every
-// end. `rename` is a parameter so that a test can make the rename fail.
-export async function replaceNote(folder, name, text, rename = fsRename) {
+// end.
+export async function replaceNote(folder, name, text) {
   checkName(name);
   try {
     await mkdir(folder, { recursive: true });

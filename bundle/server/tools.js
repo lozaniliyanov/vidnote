@@ -77,8 +77,6 @@ function failure(tool, error) {
   return { isError: true, content: [{ type: "text", text: failureText(tool, error) }] };
 }
 
-export const TOOL_NAMES = TOOLS.map((t) => t.name);
-
 export function registerTools(server, handlers) {
   for (const tool of TOOLS) {
     const handler = handlers[tool.name];

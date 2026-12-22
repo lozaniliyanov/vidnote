@@ -41,8 +41,8 @@ async function withServer(fn) {
   }
 }
 
-function call(fake, order, { providerText = "kept", limitMs = 1000, onAttempt = () => {}, logs } = {}) {
-  return callModels(config(fake, logs), { order, parts: PARTS, limitMs, providerText, onAttempt });
+function call(fake, order, { keepProviderText = true, limitMs = 1000, onAttempt = () => {}, logs } = {}) {
+  return callModels(config(fake, logs), { order, parts: PARTS, limitMs, keepProviderText, onAttempt });
 }
 
 test("absorb-addon-v1 AC-15: the attempt kinds are a closed set of seven", () => {
@@ -268,7 +268,7 @@ test("absorb-addon-v1 AC-20: each failed attempt has its whole seconds, and the 
     fake.queue("POST", PATH, after(131_000, { body: answer("gemini-c-001") }));
     const r = await callModels(
       { ...config(fake), now: () => new Date(clock) },
-      { order: ["gemini-a", "gemini-b", "gemini-c"], parts: PARTS, limitMs: 1000, providerText: "kept", onAttempt: () => {} },
+      { order: ["gemini-a", "gemini-b", "gemini-c"], parts: PARTS, limitMs: 1000, keepProviderText: true, onAttempt: () => {} },
     );
     assert.equal(r.ok, true);
     assert.equal(r.model, "gemini-c-001");
@@ -288,7 +288,7 @@ test("absorb-addon-v1 AC-27: with the provider's text left out, a failed attempt
     fake.queue("POST", PATH, { status: 503, headers: { "retry-after": "30" }, body: error("service_unavailable", "secret words") });
     fake.queue("POST", PATH, { drop: true });
     fake.queue("POST", PATH, { status: 400, body: error("invalid_request", "secret words") });
-    const r = await call(fake, ["a", "b", "c", "d"], { providerText: "left_out", logs });
+    const r = await call(fake, ["a", "b", "c", "d"], { keepProviderText: false, logs });
     assert.equal(r.ok, false);
     assert.deepEqual(r.attempts.map((a) => [a.model, a.status, a.text]), [
       ["a", "429 too_many_requests", ""],
@@ -323,7 +323,7 @@ test("absorb-addon-v1 AC-29: when every model failed, the end names each model w
     const r = await call(fake, ["a", "b"]);
     assert.equal(r.ok, false);
     assert.equal(r.step, "gemini");
-    assert.equal(r.detail, failureText(r.attempts, "kept"));
+    assert.equal(r.detail, failureText(r.attempts, true));
     assert.match(r.detail, /a: the daily count is spent/);
     assert.match(r.detail, new RegExp(`${localTime(new Date(NOW.getTime() + 30_000))} local time`));
   });
@@ -343,11 +343,11 @@ test("absorb-addon-v1 AC-29: each reason's words, one row each", () => {
     [attempt("m", "recitation"), "m: Google blocked its answer (recitation)"],
   ];
   for (const [a, words] of rows) {
-    const text = failureText([a], "kept");
+    const text = failureText([a], true);
     assert.ok(text.includes(words), `${a.kind}: ${text}`);
   }
-  assert.throws(() => failureText([attempt("m", "other")], "kept"), /kind/);
-  assert.throws(() => failureText([], "kept"), /attempts/);
+  assert.throws(() => failureText([attempt("m", "other")], true), /kind/);
+  assert.throws(() => failureText([], true), /attempts/);
 });
 
 test("absorb-addon-v1 AC-20: a failed attempt's record holds the very words that AC-29's message gives its reason, one row per reason", () => {
@@ -366,7 +366,7 @@ test("absorb-addon-v1 AC-20: a failed attempt's record holds the very words that
     const [record, ...rest] = attemptRecords({ ok: false, attempts: [{ ...a, seconds: 2 }] });
     assert.deepEqual(rest, [], a.kind);
     assert.deepEqual(Object.keys(record), ["model", "result", "seconds"], a.kind);
-    assert.ok(failureText([a], "kept").startsWith(`every model failed: m: ${record.result}.`), `${a.kind}: ${record.result}`);
+    assert.ok(failureText([a], true).startsWith(`every model failed: m: ${record.result}.`), `${a.kind}: ${record.result}`);
     assert.notEqual(record.result, "answered", a.kind);
     seen.add(record.result);
   }
@@ -415,7 +415,7 @@ test("absorb-addon-v1 AC-29: the time is the earliest of a limit's reset and a b
     ["a timeout and a gone give no time", [attempt("a", "timeout"), attempt("b", "gone"), attempt("c", "limit", { reset: late })], late],
   ];
   for (const [what, attempts, time] of rows) {
-    const text = failureText(attempts, "kept");
+    const text = failureText(attempts, true);
     assert.ok(text.endsWith(`Try again after ${localTime(time)} local time.`), `${what}: ${text}`);
   }
   // The helper writes the machine's local time of the instant.
@@ -424,16 +424,16 @@ test("absorb-addon-v1 AC-29: the time is the earliest of a limit's reset and a b
 });
 
 test("absorb-addon-v1 AC-29: with no time given the text says so", () => {
-  const text = failureText([attempt("a", "busy"), attempt("b", "gone")], "kept");
+  const text = failureText([attempt("a", "busy"), attempt("b", "gone")], true);
   assert.match(text, /Google gave no time to try again\.$/);
 });
 
 test("absorb-addon-v1 AC-29: Google's message stands in a limit's kept line and not in a left-out one", () => {
   const a = [attempt("a", "limit", { daily: true, reset: MIDNIGHT, text: "limit: 20 requests per day on Free Tier" }), attempt("b", "busy", { text: "high demand" })];
-  const kept = failureText(a, "kept");
+  const kept = failureText(a, true);
   assert.match(kept, /a: the daily count is spent \(Google: limit: 20 requests per day on Free Tier\)/);
   assert.doesNotMatch(kept, /high demand/);
-  const left = failureText(a, "left_out");
+  const left = failureText(a, false);
   assert.doesNotMatch(left, /Free Tier/);
   assert.match(left, /a: the daily count is spent;/);
 });

@@ -14,7 +14,7 @@ export async function look(config, { source, question, from, to, model: wish }, 
   const prompt = readPrompt("look.md");
   const text = question === undefined ? prompt : `${prompt}\n## Question\n\n${question}\n`;
   const run = async (item) => {
-    const answer = await ask(config, { wish, parts: [{ type: "text", text }, item], source, providerText: "left_out", notify });
+    const answer = await ask(config, { wish, parts: [{ type: "text", text }, item], source, keepProviderText: false, notify });
     return { description: answer.text, model: answer.model, attempts: answer.attempts };
   };
   if (parsed.kind === "file") return withUpload(config, parsed, source, run);

@@ -71,8 +71,7 @@ function checkAgain(again, parsed, wish, source, key) {
   if (wish === "plenty") throw refuse("again goes through the best order: leave out model, or give best");
 }
 
-// `rename` is a parameter so that a test can make the replace of a note written again fail (as writeNote's `link`).
-export async function absorb(config, { source, project, model: wish, again = false }, notify, rename) {
+export async function absorb(config, { source, project, model: wish, again = false }, notify) {
   requireKey(config);
   // S-13: one read of the clock gives the note's date and its absorbed date.
   const now = config.now();
@@ -120,7 +119,7 @@ export async function absorb(config, { source, project, model: wish, again = fal
     const prompt = readPrompt("absorb.md");
     const run = async (item) => {
       const answer = await ask(config, {
-        wish, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, providerText: "kept", notify,
+        wish, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, keepProviderText: true, notify,
       });
       const body = checkBody(answer.text, source);
       const text = noteText(header({ ...fields, model: answer.model }), body);
@@ -129,7 +128,7 @@ export async function absorb(config, { source, project, model: wish, again = fal
       const target = replaced === null ? name : replaced.name;
       let written;
       try {
-        written = replaced === null ? await writeNote(folder, name, text) : await replaceNote(folder, replaced.name, text, rename);
+        written = replaced === null ? await writeNote(folder, name, text) : await replaceNote(folder, replaced.name, text);
       } catch (error) {
         if (error instanceof Failure) throw fail(error.detail);
         throw error;

@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, readdirSync, readFileSync, existsSync } from "node:fs";
-import { rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { localDate, noteName, header, noteText, checkBody, findNoteOfLink, readHeader, replaceNote, writeNote } from "../server/note.js";
 import { Failure } from "../server/failure.js";
-import { CAN_SYMLINK, NO_POSIX_MODES } from "./platform.js";
+import { CAN_SYMLINK, NO_POSIX_MODES, blockReplace, withFs } from "./platform.js";
 
 const ID = "abcDEF_-123";
 const root = mkdtempSync(join(tmpdir(), "vidnote-note-"));
@@ -325,12 +324,14 @@ test("absorb-addon-v1 AC-25: when link is refused the copy writes, and does not 
     throw Object.assign(new Error("not permitted"), { code: "EPERM" });
   };
   const folder = fresh();
-  assert.deepEqual(await writeNote(folder, "n.md", "new", refusing), { status: "written", name: "n.md" });
-  assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
-  assert.deepEqual(readdirSync(folder), ["n.md"]);
-  assert.deepEqual(await writeNote(folder, "n.md", "newer", refusing), { status: "taken", name: "n.md" });
-  assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
-  assert.deepEqual(readdirSync(folder), ["n.md"]);
+  await withFs("link", () => refusing, async () => {
+    assert.deepEqual(await writeNote(folder, "n.md", "new"), { status: "written", name: "n.md" });
+    assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
+    assert.deepEqual(readdirSync(folder), ["n.md"]);
+    assert.deepEqual(await writeNote(folder, "n.md", "newer"), { status: "taken", name: "n.md" });
+    assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
+    assert.deepEqual(readdirSync(folder), ["n.md"]);
+  });
 });
 
 test("absorb-addon-v1 AC-25: a link that fails with EEXIST means taken, with no copy", async () => {
@@ -338,7 +339,7 @@ test("absorb-addon-v1 AC-25: a link that fails with EEXIST means taken, with no 
     throw Object.assign(new Error("exists"), { code: "EEXIST" });
   };
   const folder = fresh();
-  assert.deepEqual(await writeNote(folder, "n.md", "new", taken), { status: "taken", name: "n.md" });
+  assert.deepEqual(await withFs("link", () => taken, () => writeNote(folder, "n.md", "new")), { status: "taken", name: "n.md" });
   assert.deepEqual(readdirSync(folder), []);
 });
 
@@ -351,7 +352,7 @@ test("absorb-addon-v1 AC-25: no temporary file stays after a failed copy either"
   mkdirSync(join(folder, "n.md"));
   let outcome;
   try {
-    outcome = await writeNote(folder, "n.md", "new", refusing);
+    outcome = await withFs("link", () => refusing, () => writeNote(folder, "n.md", "new"));
   } catch (e) {
     assert.ok(e instanceof Failure);
     assert.equal(e.step, "write");
@@ -365,11 +366,12 @@ test("absorb-addon-v1 AC-25: the replace writes through a temporary file and lea
   // Success: the rename is watched, then done for real.
   const folder = plant({ "2026-01-02-x.md": "old\n" });
   const renamed = [];
-  const watching = async (from, to) => {
+  const watching = (rename) => async (from, to) => {
     renamed.push({ from, to, text: readFileSync(from, "utf8") });
     await rename(from, to);
   };
-  assert.deepEqual(await replaceNote(folder, "2026-01-02-x.md", "new\n", watching), { status: "written", name: "2026-01-02-x.md" });
+  const replaced = await withFs("rename", watching, () => replaceNote(folder, "2026-01-02-x.md", "new\n"));
+  assert.deepEqual(replaced, { status: "written", name: "2026-01-02-x.md" });
   assert.equal(renamed.length, 1);
   assert.equal(dirname(renamed[0].from), folder);
   assert.match(basename(renamed[0].from), /^\..+\.tmp$/);
@@ -381,18 +383,23 @@ test("absorb-addon-v1 AC-25: the replace writes through a temporary file and lea
   assert.deepEqual(await replaceNote(folder, "2026-01-03-y.md", "other\n"), { status: "written", name: "2026-01-03-y.md" });
   assert.deepEqual(readdirSync(folder).sort(), ["2026-01-02-x.md", "2026-01-03-y.md"]);
 
-  // Failure: a refused rename is a Failure at step write; the kept note stays byte for byte and no temporary file stays.
+  // Failure: a failed replace is a Failure at step write; the kept note stays byte for byte and no temporary file stays.
   const kept = plant({ "2026-01-02-x.md": "old\n" });
-  const refusing = async () => {
-    throw Object.assign(new Error("not permitted"), { code: "EACCES" });
-  };
-  await assert.rejects(replaceNote(kept, "2026-01-02-x.md", "new\n", refusing), (e) => {
+  const failure = (folder) => (e) => {
     assert.ok(e instanceof Failure);
     assert.equal(e.step, "write");
-    assert.match(e.detail, /EACCES/);
-    assert.ok(e.detail.includes(kept), e.detail);
+    assert.match(e.detail, /: E[A-Z]+/);
+    assert.ok(e.detail.includes(folder), e.detail);
     return true;
-  });
+  };
+  // The name is a folder that is not empty, so the rename itself fails on every system.
+  const full = fresh();
+  mkdirSync(join(full, "n.md"));
+  writeFileSync(join(full, "n.md", "inside"), "x");
+  await assert.rejects(replaceNote(full, "n.md", "new\n"), failure(full));
+  assert.deepEqual(readdirSync(full), ["n.md"]);
+  const unblock = blockReplace(kept, "2026-01-02-x.md");
+  await assert.rejects(replaceNote(kept, "2026-01-02-x.md", "new\n"), failure(kept)).finally(unblock);
   assert.equal(readFileSync(join(kept, "2026-01-02-x.md"), "utf8"), "old\n");
   assert.deepEqual(readdirSync(kept), ["2026-01-02-x.md"]);
   for (const name of ["", "a/b.md", ".hidden.md", "a.txt"]) await assert.rejects(replaceNote(kept, name, "x"), /name/, name);
