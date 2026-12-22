@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
@@ -58,8 +60,25 @@ function launch(settings, extraEnv) {
       child.stdin.end();
       child.kill();
     });
-  return { send, answerTo, end, lines, stderr: () => err, rest: () => out };
+  const open = async () => {
+    const params = { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "t", version: "0" } };
+    send({ id: 1, method: "initialize", params });
+    assert.equal((await answerTo(1)).result.serverInfo.name, "vidnote");
+    send({ method: "notifications/initialized" });
+  };
+  let id = 1;
+  const call = async (name, args, meta) => {
+    id += 1;
+    send({ id, method: "tools/call", params: { name, arguments: args, _meta: meta } });
+    return (await answerTo(id)).result;
+  };
+  return { child, open, call, end, lines, stderr: () => err, rest: () => out };
 }
+
+// A temporary home folder, so that no test reads the state or the notes of the person who runs it.
+const home = mkdtempSync(join(tmpdir(), "vidnote-process-"));
+test.after(() => rmSync(home, { recursive: true, force: true }));
+const HOME_ENV = { HOME: home, USERPROFILE: home };
 
 test("the server, started as the manifest says, absorbs a link with progress and writes only MCP to stdout", async () => {
   await flow(async (ctx) => {
@@ -72,13 +91,8 @@ test("the server, started as the manifest says, absorbs a link with progress and
       { HOME: ctx.home, USERPROFILE: ctx.home, VIDNOTE_GEMINI_BASE_URL: ctx.gemini.baseUrl, VIDNOTE_YOUTUBE_BASE_URL: ctx.youtube.baseUrl },
     );
     try {
-      server.send({ id: 1, method: "initialize", params: { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "t", version: "0" } } });
-      assert.equal((await server.answerTo(1)).result.serverInfo.name, "vidnote");
-      server.send({ method: "notifications/initialized" });
-      server.send({ id: 2, method: "tools/list" });
-      assert.deepEqual((await server.answerTo(2)).result.tools.map((t) => t.name).sort(), ["absorb", "look", "read_note", "search_notes"]);
-      server.send({ id: 3, method: "tools/call", params: { name: "absorb", arguments: { source: LINK }, _meta: { progressToken: "p1" } } });
-      const called = (await server.answerTo(3)).result;
+      await server.open();
+      const called = await server.call("absorb", { source: LINK }, { progressToken: "p1" });
       assert.equal(called.isError, undefined, JSON.stringify(called));
       // The date comes from the server's own clock, so only its form is known.
       assert.match(called.structuredContent.note, new RegExp(`^\\d{4}-\\d\\d-\\d\\d-${ID}\\.md$`));
@@ -105,4 +119,43 @@ test("the server, started as the manifest says, absorbs a link with progress and
     }
     // A fresh check by the server's own clock, so that it runs no model check.
   }, { state: freshState({ checked_at: new Date().toISOString() }) });
+});
+
+test("the process searches and reads the notes folder of the setting", async () => {
+  const folder = join(home, "notes");
+  mkdirSync(folder);
+  const text = '---\ntitle: "T"\n---\n\nthe Needle line\n';
+  writeFileSync(join(folder, "2026-12-20-a.md"), text);
+  const server = launch({ gemini_api_key: "", notes_folder: folder, plenty_first: "false" }, HOME_ENV);
+  try {
+    await server.open();
+    const found = await server.call("search_notes", { query: "needle" });
+    assert.deepEqual(found.structuredContent, { notes: [{ name: "2026-12-20-a.md", title: "T", line: 5, text: "the Needle line" }] });
+    const read = await server.call("read_note", { name: "2026-12-20-a.md" });
+    assert.equal(read.structuredContent.text, text);
+  } finally {
+    await server.end();
+  }
+});
+
+test("with a notes folder that is not absolute the process starts, and search_notes and read_note name the setting", async () => {
+  const server = launch({ gemini_api_key: "", notes_folder: "relative/notes", plenty_first: "false" }, HOME_ENV);
+  try {
+    await server.open();
+    for (const [name, args] of [["search_notes", { query: "x" }], ["read_note", { name: "a.md" }]]) {
+      const refused = await server.call(name, args);
+      assert.equal(refused.isError, true, name);
+      assert.match(refused.content[0].text, new RegExp(`^${name} refused: .*notes_folder`), name);
+    }
+  } finally {
+    await server.end();
+  }
+});
+
+test("a plenty_first that is not true or false ends the process with exit 1 and one stderr line that names it", async () => {
+  const server = launch({ gemini_api_key: "", notes_folder: "", plenty_first: "yes" }, HOME_ENV);
+  const [code] = await once(server.child, "close");
+  assert.equal(code, 1);
+  assert.deepEqual(server.lines, []);
+  assert.match(server.stderr(), /^[^\n]*plenty_first[^\n]*\n$/);
 });

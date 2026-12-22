@@ -1,6 +1,0 @@
-{
-  "error": {
-    "message": "The service is temporarily overloaded or down.",
-    "code": "service_unavailable"
-  }
-}

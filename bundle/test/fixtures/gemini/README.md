@@ -14,7 +14,6 @@ recording or written by hand, as each line says.
 - `gemini-429-daily.json`: recorded, with its status and headers. The free calls of the day are spent; `Retry-After`
   runs until midnight Pacific time.
 - `gemini-429-rate-limit.json`: written by hand from the same table. Too many requests in a short time.
-- `gemini-503.json`: written by hand from the same table. The service is not available.
 - `gemini-503-busy.json`: recorded, with its status and headers. High demand, with `Retry-After: 30`.
 - `gemini-models-list.json`: edited from a recording. The list of models, 70 on one page; only the body is kept. The
   model `genie-4` has no `supportedGenerationMethods`.
