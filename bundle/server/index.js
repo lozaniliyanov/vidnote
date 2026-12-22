@@ -56,6 +56,6 @@ const handlers = {
 };
 
 const server = new McpServer({ name: NAME, version: VERSION });
-registerTools(server, handlers);
+registerTools(server, handlers, (text) => mask(text, config.key));
 await server.connect(new StdioServerTransport());
 log(`started, node ${process.version}, key ${config.key === null ? "not set" : "set"}`);

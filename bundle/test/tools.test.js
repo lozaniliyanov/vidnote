@@ -25,7 +25,7 @@ async function harness(overrides = {}) {
       });
   }
   const server = new McpServer({ name: "vidnote", version: "0.0.0" });
-  registerTools(server, handlers);
+  registerTools(server, handlers, (text) => text.replaceAll("SECRET", "***"));
   const client = new Client({ name: "t", version: "0.0.0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
@@ -218,5 +218,22 @@ test("a Failure and a Refusal come back as an error result with the one text of 
     "look failed at step key: the setting gemini_api_key is not set",
   );
   assert.equal((await h.call("read_note", VALID.read_note)).text, "read_note refused: the name has a slash");
+  await h.close();
+});
+
+test("the whole text of an error result passes the mask, the source and the name included", async () => {
+  const h = await harness({
+    absorb: async ({ source }) => {
+      throw new Failure({ step: "source", source, detail: `${source} is not a link` });
+    },
+    read_note: async ({ file_name }) => {
+      throw new Refusal(`no note ${file_name}`);
+    },
+  });
+  assert.equal(
+    (await h.call("absorb", { source: "SECRET" })).text,
+    "absorb failed at step source for ***: *** is not a link",
+  );
+  assert.equal((await h.call("read_note", { file_name: "SECRET" })).text, "read_note refused: no note ***");
   await h.close();
 });

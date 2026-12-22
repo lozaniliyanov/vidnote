@@ -27,6 +27,7 @@ function answered(response) {
 }
 
 // Uploads the bytes of `file` ({path, mime}) and gives `{name, uri, state}` as Google reports them after the last chunk.
+// A missing address is left to waitActive: from here on the copy has a name, and the caller deletes it.
 export async function uploadFile(config, file, source) {
   const fail = (why) => failure(config, source, why);
   const base = config.geminiBaseUrl;
@@ -92,7 +93,6 @@ export async function uploadFile(config, file, source) {
   if (!isObject(reported) || typeof reported.name !== "string" || !FILE_NAME.test(reported.name)) {
     throw fail("the last chunk's answer names no file");
   }
-  if (typeof reported.uri !== "string" || reported.uri === "") throw fail(`the file ${reported.name} has no address`);
   return { name: reported.name, uri: reported.uri, state: reported.state };
 }
 
@@ -130,6 +130,7 @@ export async function waitActive(config, uploaded, source) {
     state = body?.state;
     if (typeof body?.uri === "string" && body.uri !== "") uri = body.uri;
   }
+  if (typeof uri !== "string" || uri === "") throw fail(`the file ${uploaded.name} has no address`);
   return uri;
 }
 

@@ -132,11 +132,13 @@ function success(data) {
   return { structuredContent: data, content: [{ type: "text", text: JSON.stringify(data) }] };
 }
 
-function failure(tool, error) {
-  return { isError: true, content: [{ type: "text", text: failureText(tool, error) }] };
+// The whole text passes the mask here, because the source and the names in it are the user's own words, and a user can
+// paste a key as either.
+function failure(tool, error, hide) {
+  return { isError: true, content: [{ type: "text", text: hide(failureText(tool, error)) }] };
 }
 
-export function registerTools(server, handlers) {
+export function registerTools(server, handlers, hide) {
   for (const tool of TOOLS) {
     const handler = handlers[tool.name];
     const { description, annotations, schema: inputSchema, output: outputSchema } = tool;
@@ -144,7 +146,7 @@ export function registerTools(server, handlers) {
       try {
         return success(await handler(args, extra));
       } catch (error) {
-        if (error instanceof Failure || error instanceof Refusal) return failure(tool.name, error);
+        if (error instanceof Failure || error instanceof Refusal) return failure(tool.name, error, hide);
         throw error;
       }
     });

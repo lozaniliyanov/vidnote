@@ -2,6 +2,7 @@
 // and a failure shows no text of Google's answer, because that text could repeat them.
 import { readWatchPage } from "./youtube.js";
 import { checkRange } from "./source.js";
+import { mask } from "./mask.js";
 import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
 
 export async function look(config, { source, question, from, to, order: orderChoice }, notify) {
@@ -18,7 +19,7 @@ export async function look(config, { source, question, from, to, order: orderCho
       keepProviderText: false,
       notify,
     });
-    return { description: answer.text, model: answer.model, attempts: answer.attempts };
+    return { description: mask(answer.text, config.key), model: answer.model, attempts: answer.attempts };
   };
   if (parsed.kind === "file") return withUpload(config, parsed, source, run);
   // A range replaces the sampling by length, so only a look with no range needs the length.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { look } from "../server/look.js";
 import { Failure, failureText } from "../server/failure.js";
-import { FILE_URI, INTERACTIONS, LINK, LOOK_PROMPT, answer, flow } from "./flow.js";
+import { FILE_URI, INTERACTIONS, KEY, LINK, LOOK_PROMPT, answer, flow } from "./flow.js";
 
 const noop = () => {};
 const QUESTION = "What is written on the whiteboard?";
@@ -93,6 +93,14 @@ test("look returns description, model and attempts, makes no notes folder, logs 
       assert.ok(!line.includes(QUESTION) && !line.includes("whiteboard"), line);
       assert.ok(!line.includes(DESCRIPTION) && !line.includes("load balancer"), line);
     }
+  });
+});
+
+test("the user's key in an answer of look comes back masked", async () => {
+  await flow(async (ctx) => {
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", `You asked about ${KEY}.`));
+    const r = await look(ctx.config(), { source: LINK, question: `Is ${KEY} shown?`, from: 0, to: 5 }, noop);
+    assert.equal(r.description, "You asked about ***.");
   });
 });
 

@@ -249,6 +249,26 @@ test("the process searches and reads the notes folder of the setting", async () 
   }
 });
 
+test("a key given as the source or as a file name does not come back in the refusal", async () => {
+  // Not in the form of Google's keys, which the mask hides without knowing the user's key.
+  const key = "another-form-of-key-0123456789";
+  const server = launch({ gemini_api_key: key, notes_folder: join(home, "none"), plenty_first: "false" }, HOME_ENV);
+  try {
+    await server.open();
+    for (const [name, args] of [
+      ["absorb", { source: `https://example.org/${key}` }],
+      ["look", { source: key }],
+      ["read_note", { file_name: `${key}.md` }],
+    ]) {
+      const refused = await server.call(name, args);
+      assert.equal(refused.isError, true, name);
+      assert.ok(!refused.content[0].text.includes(key), refused.content[0].text);
+    }
+  } finally {
+    await server.end();
+  }
+});
+
 test("with a notes folder that is not absolute the process starts, and search_notes and read_note name the setting", async () => {
   const server = launch({ gemini_api_key: "", notes_folder: "relative/notes", plenty_first: "false" }, HOME_ENV);
   try {

@@ -340,7 +340,7 @@ test("the uploaded copy is deleted after a failed Gemini call too", async () => 
   });
 });
 
-test("a refused start, the state FAILED, a wait above the limit and an upload address outside the base fail at step upload", async () => {
+test("a refused start, the state FAILED, a wait above the limit, a file with no address and an upload address outside the base fail at step upload", async () => {
   const rows = [
     [
       "a refused start",
@@ -360,6 +360,7 @@ test("a refused start, the state FAILED, a wait above the limit and an upload ad
       true,
       /did not report the file files\/abc123 ACTIVE within/,
     ],
+    ["a file with no address", (ctx) => ctx.queueUpload({ uri: null }), true, /the file files\/abc123 has no address/],
     [
       "an address outside the base",
       (ctx) =>
@@ -386,6 +387,15 @@ test("a refused start, the state FAILED, a wait above the limit and an upload ad
       assert.equal(listing(ctx.folder), null, what);
     });
   }
+});
+
+test("a file whose address comes only with the state ACTIVE is absorbed", async () => {
+  await flow(async (ctx) => {
+    ctx.queueUpload({ uri: null, state: "PROCESSING", polls: ["ACTIVE"] });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+    await absorb(ctx.config(), { source: ctx.videoFile() }, noop);
+    assert.equal(ctx.sent()[0].input[1].uri, FILE_URI);
+  });
 });
 
 test("a refused chunk and a file name that is not files/<id> fail at step upload, and no delete goes out", async () => {

@@ -100,14 +100,14 @@ export async function flow(fn, { state = freshState() } = {}) {
       if (watch !== null) youtube.queue("GET", "/watch", watch);
     },
     // The start, one answer per chunk (the last gives the file), the answers about its state, the delete.
-    queueUpload({ chunks = 3, state = "ACTIVE", polls = [], remove = { body: {} } } = {}) {
+    queueUpload({ chunks = 3, uri = FILE_URI, state = "ACTIVE", polls = [], remove = { body: {} } } = {}) {
       gemini.queue("POST", UPLOAD, {
         headers: { "x-goog-upload-url": `${gemini.baseUrl}${UPLOAD}?upload_id=u1` },
         body: "",
       });
       for (let i = 1; i < chunks; i++) gemini.queue("POST", UPLOAD, { body: "" });
       gemini.queue("POST", UPLOAD, {
-        body: { file: { name: FILE_NAME, uri: FILE_URI, mimeType: "video/mp4", state } },
+        body: { file: { name: FILE_NAME, uri, mimeType: "video/mp4", state } },
       });
       for (const s of polls)
         gemini.queue("GET", `/v1beta/${FILE_NAME}`, { body: { name: FILE_NAME, uri: FILE_URI, state: s } });
