@@ -5,6 +5,12 @@
   "version": "0.1.0",
   "description": "Turns a YouTube link or a video file into a saved Markdown note with your own Gemini key, describes a video without saving anything, and finds the saved notes.",
   "author": { "name": "lozaniliyanov" },
+  "repository": { "type": "git", "url": "https://github.com/lozaniliyanov/vidnote" },
+  "homepage": "https://github.com/lozaniliyanov/vidnote",
+  "support": "https://github.com/lozaniliyanov/vidnote/issues",
+  "license": "MIT",
+  "keywords": ["youtube", "video", "notes", "gemini", "markdown"],
+  "privacy_policies": ["https://policies.google.com/privacy"],
   "server": {
     "type": "node",
     "entry_point": "server/index.js",

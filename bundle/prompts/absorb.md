@@ -8,10 +8,10 @@ Start your answer with the line `## Summary`. Write exactly these sections, as `
 order:
 
 - `## Summary`: 3 to 5 lines.
-- `## Points`: in time order. For a video, give a timestamp for each point. Cover what is shown, any on-screen text
+- `## Points`: in time order. Give a timestamp for each point. Cover what is shown, any on-screen text
   or code, and what is said. Separate what is seen from what is heard: under each point, a line `Seen:` (the
   pictures: slides, diagrams, animations, code, demos, and what they show) and a line `Heard:` (what is said).
-- `## Names`: tools, products, repos and sites that the item names. Never people.
+- `## Names`: tools, products, repos and sites that the video names. Never people.
 - `## Unclear`: anything you could not read, hear or tell.
 - `## Exact text`: the last section. Every piece of text shown on screen, copied character for character, each in
   its original language: slide text, commands, code, headers, request and response blocks, links and numbers. Put
@@ -24,5 +24,5 @@ Write no title line (`# `), no front matter and no line made only of `---`. Add 
 - Keep text in another language as it is, and follow it with an English translation.
 - Write no person's name anywhere. Say "the speaker" or "the author".
 - Mark any cut-off or hidden text under Unclear. Never guess what it said.
-- Give no advice and no opinion of your own. Ask no question and set no focus.
+- Give no advice and no opinion of your own. Ask no question.
 - If a section has nothing to say, write "none" under its heading.

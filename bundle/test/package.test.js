@@ -87,7 +87,7 @@ test("the marketplace lists the plugin once, from the repository root", () => {
   assert.equal(market.plugins[0].source, "./");
 });
 
-test("the packed bundle's server, prompts, manifest and clip equal the source, and it holds no test folder", () => {
+test("the packed bundle equals the source, and holds the licence of the repository and no test folder", () => {
   const entries = packEntries();
   assert.deepEqual(
     entries.filter((e) => e === "test/" || e.startsWith("test/")),
@@ -102,9 +102,10 @@ test("the packed bundle's server, prompts, manifest and clip equal the source, a
     const packed = files.filter((e) => e.startsWith(`${dir}/`)).sort();
     assert.deepEqual(packed, source, `the files of ${dir}/ in the pack and in the source differ`);
   }
-  const compared = [...files.filter((e) => /^(server|prompts|assets)\//.test(e)), "manifest.json"];
+  const compared = [...files.filter((e) => /^(server|prompts|assets)\//.test(e)), "manifest.json", "LICENSE"];
   for (const name of compared) {
     assert.ok(files.includes(name), `the pack lacks ${name}`);
     assert.ok(packFile(name).equals(readFileSync(join(BUNDLE, name))), `${name} in the pack differs from the source`);
   }
+  assert.equal(readText("bundle/LICENSE"), readText("LICENSE"));
 });

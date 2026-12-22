@@ -1,140 +1,129 @@
 # vidnote
 
-vidnote turns a YouTube link or a video file into a Markdown note and keeps the note in a folder on your computer.
-It can also describe a video without keeping anything, and it finds the notes you kept.
-It runs on your computer with your own Gemini API key: there is no account and no server of the publisher.
+Paste a YouTube link into Claude, or give it a video file, and get back a note you can keep: what was shown, what was
+said, and the exact text on the screen, with timestamps. Claude talks the note through with you, and any later Claude
+session finds it again by search.
 
-## What you need
+vidnote runs on your own computer with your own Gemini API key. A free key is enough to start.
 
-- Claude Code, or the Claude desktop app.
-- Node.js 22 or later. Claude Code starts the add-on with `node`, so `node` must be on the PATH. Check with `node --version`.
-  The Claude desktop app for macOS and Windows ships its own Node.js, according to the MCPB README.
-- A Gemini API key of your own. The steps are below.
+## What a note looks like
+
+Each note is a Markdown file in a folder of yours. This is a part of one:
+
+```markdown
+---
+title: "Open-Weight vs. Open-Source AI: What's the Difference?"
+link: "https://www.youtube.com/watch?v=tIbaq35JIe8"
+author: "IBM Technology"
+length: "829 s"
+model: "gemini-3.6-flash"
+---
+
+## Points
+
+- 07:05
+  Seen: Drawings are added on the left side: a cake slice labeled API, an ingredients list icon labeled WEIGHT, and a
+  full recipe list icon labeled SOURCE.
+  Heard: The speaker uses a chocolate cake analogy: receiving a slice represents an Open API; receiving the cake and
+  ingredients list represents Open Weight; and receiving the cake, ingredients, and recipe represents Open Source AI.
+```
+
+A note has five sections:
+
+- **Summary**: the video in a few lines.
+- **Points**: what is seen and what is heard, in time order.
+- **Names**: the tools, products, repositories and sites that the video names. Names of people are left out.
+- **Unclear**: what the model could not read or hear, so you know where to look yourself.
+- **Exact text**: the text on the screen, word for word.
 
 ## Install
 
-Pick the one that matches how you use Claude.
-
-### In the terminal (Claude Code)
+You need Node.js 22 or later (`node --version`) and Claude Code 2.1.292 or later.
 
 ```
 claude plugin install vidnote --marketplace lozaniliyanov/vidnote
 ```
 
-This adds the marketplace and installs the add-on. It needs Claude Code 2.1.292 or later. The add-on loads in a new
-session, or after `/reload-plugins`.
+Inside a session, type `/plugin install vidnote --marketplace lozaniliyanov/vidnote`.
 
-Inside a Claude Code session you can type the same thing as a command:
+For the chat side of the Claude desktop app on macOS or Windows, download `servers/vidnote.mcpb` from this repository
+and open it with the app. The app brings its own Node.js.
 
-```
-/plugin install vidnote --marketplace lozaniliyanov/vidnote
-```
+To update: `claude plugin update vidnote@vidnote`.
 
-### In the desktop app, the Code tab
-
-The Code tab is Claude Code. The documentation of Claude Code says that a plugin is installed there from the `+`
-menu beside the prompt box, with "Add plugins" or "Plugins > Browse plugins". The documentation does not say how that
-browser adds a marketplace that is not Anthropic's; the address of this one is `lozaniliyanov/vidnote`.
-A plugin installed at user scope in the terminal, in the desktop app's local sessions or in the VS Code extension is
-available in the other two on the same computer.
-
-### In the desktop app, the chat side
-
-Download `vidnote.mcpb` from the folder `servers/` of this repository and open it with the Claude desktop app for
-macOS or Windows. The app shows an installation dialog (MCPB README). The dialog asks for the settings below.
-
-## Make a Gemini key
+## Get a Gemini key
 
 1. Open https://aistudio.google.com/apikey and sign in with a Google account.
-2. Accept Google's terms. A new user gets a default project and a key.
-3. If you already have a Google Cloud account, AI Studio makes no default project: import a project, then create a
-   key. An imported project may need verification before it gets the free tier.
-4. Copy the key. A new key can take up to one minute to work; if the first call answers 401, wait a minute and try again.
-
-Source: https://ai.google.dev/gemini-api/docs/api-key, read 19 December 2026.
+2. Accept the terms. A new user gets a project and a key. If you already use Google Cloud, import a project first.
+3. Copy the key. A new key can take a minute to start working.
 
 ## Set the key
 
-Set the key in the add-on's settings, never in the chat. A key typed in the chat becomes part of the conversation.
+In Claude Code, type `/plugin`, open Installed, select vidnote, choose Configure and paste the key. Then start a new
+session: the tools appear once the key is set. In the desktop app, the install dialog asks for the key.
 
-- Claude Code: type `/plugin`, open the tab Installed, select vidnote and choose Configure. Or give the setting when
-  you install: `claude plugin install vidnote --marketplace lozaniliyanov/vidnote --config vidnote.gemini_api_key=<your key>`.
-  A key typed on a command line stays in the shell's history: the first way keeps it out.
-- The desktop app, chat side: the installation dialog asks for it. Change it later in the add-on's settings there.
+Keep the key out of the chat, because a conversation is stored.
 
-In Claude Code the add-on's tools appear only after the key is set: the install prints where to set it. Set it, then
-start a new session. If the add-on runs with no key, `absorb` and `look` stop and say where to set it.
+## Use it
 
-## The three settings
+Talk to Claude in your own words.
 
-| Setting | What it is | Default |
+| Say | Tool | Result |
 |---|---|---|
-| `gemini_api_key` | Your key from https://aistudio.google.com/apikey. Required. Kept as a sensitive value. | none |
-| `notes_folder` | The folder of the notes. It is made when the first note is written. | `vidnote-notes` in your home folder |
-| `plenty_first` | Try the models with the most free calls a day first, instead of the models with the best notes. | false |
+| "Absorb https://www.youtube.com/watch?v=dQw4w9WgXcQ" | `absorb` | A saved note |
+| "Look at this link and tell me what the presenter shows between 2:00 and 5:30" | `look` | An answer, with nothing saved |
+| "Which of my notes mention Kubernetes?" | `search_notes` | The notes that hold the word |
+| "Read the note you just found" | `read_note` | The whole note |
 
-## The four tools
+vidnote takes YouTube links and `.mp4`, `.mov` and `.webm` files. A time range works on links.
 
-Say it to Claude in your own words.
+## Which model answers
 
-- `absorb`: turn a link or a video file into a kept note. Example: "Absorb https://www.youtube.com/watch?v=dQw4w9WgXcQ".
-- `look`: describe a video, or a time range of a link, and keep nothing. Example: "Look at this video and tell me what the
-  presenter shows between 2:00 and 5:30".
-- `search_notes`: find the kept notes that hold a text. Example: "Which of my notes mention Kubernetes?".
-- `read_note`: read one kept note. Example: "Read the note you just found".
+vidnote tests which Gemini models your key can use and asks Gemini to rank them by the quality of their notes. It then
+asks the first model of that ranking. If that model is busy or its free calls for the day are spent, the next one
+answers, and Claude tells you which model wrote your note and why.
 
-A link is a YouTube address (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `youtu.be`). A file is an absolute path to
-an `.mp4`, `.mov` or `.webm` file. A time range works on a link only.
+When a lesser model wrote the note, say "absorb it again" later. vidnote asks only the models ranked above the one that
+wrote it, and replaces the note when one of them answers. This works for links. To have a note by the first model
+written again, delete its file.
 
-## Where the notes go
+When every model is spent, vidnote names each one with its reason and says when to try again. Your saved notes stay as
+they are.
 
-Each note is one Markdown file in the notes folder, named `<date>-<video id>.md` for a link and `<date>-<file name>.md` for
-a file. The folder is yours: the add-on does no sync. If you want your notes on more than one computer, point the folder
-at a folder that your own sync tool keeps. The add-on also keeps a small file of state, `.vidnote/state.json`, in your
-home folder: the models it found usable on your key.
+## Settings
 
-## What goes to Google
+| Setting | What it does | Default |
+|---|---|---|
+| `gemini_api_key` | Your key. Required. Stored as a secret. | none |
+| `notes_folder` | Where your notes go. Point it at a synced folder to have them on every computer. | `vidnote-notes` in your home folder |
+| `plenty_first` | Ask the models with the most free calls a day first, instead of the best ones. | `false` |
 
-The video, or the link to it, and your question go to Google's Gemini with your key. Nothing goes to the publisher of
-this add-on: it collects nothing and sends nothing to anyone else. The add-on never lowers a Gemini safety setting.
+A note is named `<date>-<video id>.md` for a link and `<date>-<file name>.md` for a file. The ranking of the models is
+kept in `.vidnote/state.json` in your home folder.
 
-## What a free key gives
+## Privacy
 
-In Google's own words, from https://ai.google.dev/gemini-api/docs/pricing (read 20 December 2026):
+The video, or its link, and your question go to Google's Gemini with your key. For a link, vidnote also reads the title,
+the author, the length and the date from YouTube. The author of vidnote receives nothing.
 
-> Start building free of charge with generous limits, then scale up with prepaid and pay-as-you-go pricing for your production-ready applications.
+On the free tier, Google uses what you send to improve its products, and human reviewers may read it. On a paid key it
+does not use it for that (https://ai.google.dev/gemini-api/terms). The free limits differ by model and reset at midnight
+Pacific time: see yours in Google AI Studio.
 
-From https://ai.google.dev/gemini-api/docs/rate-limits (read 20 December 2026):
+## Report a bug
 
-> Rate limits are applied per project, not per API key. Requests per day (RPD) quotas reset at midnight Pacific time.
-
-> Specified rate limits are not guaranteed and actual capacity may vary.
-
-The limits differ by model and change over time: read them for your key in Google AI Studio. The same pricing page has a
-row "Used to improve our products": for the free tier it says Yes, for the paid tier No. When a free call count is spent,
-the add-on tells you which model it was and when to try again.
-
-## Which model answered
-
-Each result of `absorb` and `look` lists the models it tried, in order, with the result and the seconds of each. Ask
-Claude which model wrote a note, or why another model did not answer.
-
-If a busy hour left you a note by a lesser model, ask Claude to absorb the link again. The add-on then asks only the
-models better than the one that wrote your note, and it replaces the note only when a new one is written. A note by the
-best model is not written again: delete its file first. This works for a link, not for a file.
-
-For a bug report, start Claude Code with `claude --debug=mcp`. The add-on's log lines are then in the debug log of that
-session, `~/.claude/debug/<session-id>.txt` (documentation of Claude Code, "Debug your configuration"). The log lines
-name models, statuses and times. They hold no key, no question and no text of a note. The add-on keeps no log file of
-its own.
+Start Claude Code with `claude --debug=mcp` and run the call again. vidnote's lines are in
+`~/.claude/debug/<session-id>.txt`: models, statuses, times, video ids and file names. Your key, your questions and the
+text of your notes are never in them.
 
 ## Terms
 
-- There is no warranty. The software is provided as it is (see the licence).
-- You must be 18 or older.
-- You accept Google's terms for the Gemini API, and you answer for the content you send and for your key.
-- Unlawful content is forbidden.
-- A billed key is recommended to users in the EEA, Switzerland and the UK.
+- The software is provided as is, with no warranty.
+- You accept Google's terms for the Gemini API. They ask you to be 18 or older, and you answer for your key and for what
+  you send. Unlawful content is forbidden.
+- In the European Economic Area, Switzerland and the United Kingdom, Google's terms ask for a paid key: "You may use
+  only Paid Services when making API Clients available to users in the European Economic Area, Switzerland, or the United
+  Kingdom."
 
 ## Licence
 
