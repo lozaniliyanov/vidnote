@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { searchNotes, readNote } from "../server/find.js";
 import { Refusal, failureText } from "../server/failure.js";
+import { CAN_SYMLINK, NO_POSIX_MODES } from "./platform.js";
 
 const root = mkdtempSync(join(tmpdir(), "vidnote-find-"));
 let counter = 0;
@@ -75,7 +76,7 @@ test("absorb-addon-v1 AC-31: a file that does not end .md, a sub-folder and a sy
     ".c.tmp": "word",
     "d.MD": "word",
     "sub.md": "dir",
-    "link.md": { link: outside },
+    ...(CAN_SYMLINK ? { "link.md": { link: outside } } : {}),
     "real.md": "word",
   });
   assert.deepEqual((await searchNotes(folder, "word", 10)).map((n) => n.name), ["real.md"]);
@@ -133,7 +134,7 @@ test("absorb-addon-v1 AC-32: a good name gives its text", async () => {
 
 test("absorb-addon-v1 AC-32: each refused name is refused and the fault is named", async () => {
   const outside = join(plant({ "t.md": "secret" }), "t.md");
-  const folder = plant({ "good.md": "x", "link.md": { link: outside }, "folder.md": "dir", "a.txt": "x", "noending": "x" });
+  const folder = plant({ "good.md": "x", ...(CAN_SYMLINK ? { "link.md": { link: outside } } : {}), "folder.md": "dir", "a.txt": "x", "noending": "x" });
   const rows = [
     ["no .md ending", "a.txt", /\.md/],
     ["no ending at all", "noending", /\.md/],
@@ -144,7 +145,7 @@ test("absorb-addon-v1 AC-32: each refused name is refused and the fault is named
     ["two dots", "..md", /: it holds \.\.$/],
     ["a parent folder", "../good.md", /: it holds a \/$/],
     ["two dots inside", "a..b.md", /: it holds \.\.$/],
-    ["a symbolic link", "link.md", /symbolic link/],
+    ...(CAN_SYMLINK ? [["a symbolic link", "link.md", /symbolic link/]] : []),
     ["a missing file", "missing.md", /no such note/],
     ["a folder", "folder.md", /folder/],
     ["a NUL character", "good\u0000.md", /NUL/],
@@ -163,7 +164,7 @@ test("absorb-addon-v1 AC-32: the refusal of a name that is not a note names the 
   await assert.rejects(readNote(plant({}), "../secret.txt"), (e) => e instanceof Refusal && e.fault.includes("../secret.txt"));
 });
 
-test("absorb-addon-v1 AC-31: a note that cannot be read is refused by name and code, not raised as a raw error", async () => {
+test("absorb-addon-v1 AC-31: a note that cannot be read is refused by name and code, not raised as a raw error", { skip: NO_POSIX_MODES }, async () => {
   assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from reading; run the suite as a normal user");
   const folder = plant({ "2026-12-20-a.md": "word", "2026-12-19-locked.md": "word" });
   chmodSync(join(folder, "2026-12-19-locked.md"), 0o000);

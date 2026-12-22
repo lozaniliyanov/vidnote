@@ -10,6 +10,7 @@ import { readState } from "../server/state.js";
 import {
   ABSORB_PROMPT, BODY, FILE_NAME, FILE_URI, ID, INTERACTIONS, KEY, LINK, NOW, UPLOAD, WATCH, answer, flow, freshState,
 } from "./flow.js";
+import { CAN_SYMLINK } from "./platform.js";
 
 const DATE = localDate(NOW);
 const NOTE = `${DATE}-${ID}.md`;
@@ -417,12 +418,12 @@ test("absorb-addon-v1 AC-25: a name taken during the call by a symbolic link or 
   const SECRET = "SECRET-TEXT-OUTSIDE-THE-NOTES-FOLDER";
   const other = `---\ntitle: "Other"\nlink: "https://www.youtube.com/watch?v=f2fmtdltb_4"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\nOTHER-VIDEO-BODY\n`;
   const rows = [
-    ["a symbolic link to a file outside the folder", (ctx) => {
+    ...(CAN_SYMLINK ? [["a symbolic link to a file outside the folder", (ctx) => {
       const outside = join(ctx.home, "outside.md");
       // The file outside names this very link, so only the symbolic link itself can refuse it.
       writeFileSync(outside, `---\ntitle: "Out"\nlink: "${LINK}"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\n${SECRET}\n`);
       symlinkSync(outside, join(ctx.folder, NOTE));
-    }],
+    }]] : []),
     ["a regular file whose header names another link", (ctx) => writeFileSync(join(ctx.folder, NOTE), other)],
   ];
   for (const [what, plant] of rows) {

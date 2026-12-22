@@ -9,6 +9,7 @@ import { startFakeServer } from "./fake-server.js";
 import { againOrder, orderFor, ensureChecked, StateFault } from "../server/models.js";
 import { MODEL_CHECK_CLIP_BASE64 } from "../server/clip.js";
 import { readState, writeState, firstState } from "../server/state.js";
+import { NO_POSIX_MODES } from "./platform.js";
 
 const KEY = "AIzaFakeKeyForTheTests0123456789";
 const NOW = new Date("2026-12-20T10:00:00.000Z");
@@ -358,7 +359,7 @@ test("absorb-addon-v1 S-21: two calls at once make one check", async () => {
   });
 });
 
-test("absorb-addon-v1 S-22: a state file that cannot be read or written fails at step gemini and names the file", async () => {
+test("absorb-addon-v1 S-22: a state file that cannot be read or written fails at step gemini and names the file", async (t) => {
   await withServer(async (fake) => {
     const broken = statePath();
     mkdirSync(join(broken, ".."), { recursive: true });
@@ -372,6 +373,7 @@ test("absorb-addon-v1 S-22: a state file that cannot be read or written fails at
     });
     assert.equal(fake.requests.length, 0);
 
+    if (NO_POSIX_MODES) return t.diagnostic(`the write to a read-only folder is not tested. ${NO_POSIX_MODES}`);
     // A folder that can be read and not written: the state reads, the check runs, the write fails.
     const unwritable = statePath();
     writeState(unwritable, firstState());

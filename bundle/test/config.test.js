@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { readConfig, ENV } from "../server/config.js";
 
 const HOME = "/home/ada";
@@ -11,7 +12,7 @@ test("absorb-addon-v1 S-12: a setting is not set when its variable is absent, bl
     const env = { [ENV.key]: value, [ENV.notesFolder]: value, [ENV.plentyFirst]: value };
     const c = readConfig(env, HOME);
     assert.equal(c.key, null, `key for ${JSON.stringify(value)}`);
-    assert.equal(c.notesFolder, "/home/ada/vidnote-notes", `folder for ${JSON.stringify(value)}`);
+    assert.equal(c.notesFolder, join(HOME, "vidnote-notes"), `folder for ${JSON.stringify(value)}`);
     assert.equal(c.notesFolderError, null);
     assert.equal(c.plentyFirst, false, `plenty for ${JSON.stringify(value)}`);
   }
@@ -73,5 +74,5 @@ test("absorb-addon-v1 S-28: the limits are fields of the configuration with the 
     uploadChunkBytes: 8_388_608,
     activePollMs: 5_000,
   });
-  assert.equal(c.statePath, "/home/ada/.vidnote/state.json");
+  assert.equal(c.statePath, join(HOME, ".vidnote", "state.json"));
 });

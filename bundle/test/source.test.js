@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSource, checkFile, checkRange } from "../server/source.js";
 import { Failure } from "../server/failure.js";
+import { CAN_SYMLINK, NO_FIFO, NO_POSIX_MODES } from "./platform.js";
 
 const ID = "abcDEF_-123";
 const CANON = `https://www.youtube.com/watch?v=${ID}`;
@@ -121,7 +122,7 @@ test("absorb-addon-v1 AC-7: checkFile accepts .mp4, .MOV and .WebM and gives the
 test("absorb-addon-v1 AC-7: each refused file is refused at step source and the fault is named", () => {
   mkdirSync(join(dir, "folder.mp4"));
   const real = file("real.mp4");
-  symlinkSync(real, join(dir, "link.mp4"));
+  if (CAN_SYMLINK) symlinkSync(real, join(dir, "link.mp4"));
   file("noext", "x");
   file("other.mkv", "x");
   file("dot.", "x");
@@ -130,7 +131,7 @@ test("absorb-addon-v1 AC-7: each refused file is refused at step source and the 
     ["a bare name", "a.mp4", /absolute/],
     ["a missing file", join(dir, "missing.mp4"), /does not exist/],
     ["a folder", join(dir, "folder.mp4"), /folder/],
-    ["a symbolic link to a video", join(dir, "link.mp4"), /symbolic link/],
+    ...(CAN_SYMLINK ? [["a symbolic link to a video", join(dir, "link.mp4"), /symbolic link/]] : []),
     ["another extension", join(dir, "other.mkv"), /extension/],
     ["no extension", join(dir, "noext"), /extension/],
     ["a dot at the end", join(dir, "dot."), /extension/],
@@ -144,7 +145,7 @@ test("absorb-addon-v1 AC-7: each refused file is refused at step source and the 
   refused(() => parseSource(join(dir, "other.mkv")), join(dir, "other.mkv"), /extension/);
 });
 
-test("absorb-addon-v1 AC-7: a file that exists and is not regular, a FIFO named x.mp4, is refused", () => {
+test("absorb-addon-v1 AC-7: a file that exists and is not regular, a FIFO named x.mp4, is refused", { skip: NO_FIFO }, () => {
   const path = join(dir, "x.mp4");
   try {
     execFileSync("mkfifo", [path]);
@@ -154,7 +155,7 @@ test("absorb-addon-v1 AC-7: a file that exists and is not regular, a FIFO named 
   refused(() => checkFile(path), path, /is not a regular file/);
 });
 
-test("absorb-addon-v1 AC-7: a file that cannot be read is refused", () => {
+test("absorb-addon-v1 AC-7: a file that cannot be read is refused", { skip: NO_POSIX_MODES }, () => {
   assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from reading; run the suite as a normal user");
   const path = file("locked.mp4");
   chmodSync(path, 0o000);

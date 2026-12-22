@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { localDate, noteName, header, noteText, checkBody, findNoteOfLink, readHeader, replaceNote, writeNote } from "../server/note.js";
 import { Failure } from "../server/failure.js";
+import { CAN_SYMLINK, NO_POSIX_MODES } from "./platform.js";
 
 const ID = "abcDEF_-123";
 const root = mkdtempSync(join(tmpdir(), "vidnote-note-"));
@@ -260,7 +261,7 @@ test("absorb-addon-v1 AC-24: a name that is not the note of the link is not foun
   assert.equal(await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: "dir" }), ID), null, "a folder of that name");
   const target = join(fresh(), "t.md");
   writeFileSync(target, "x");
-  assert.equal(await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: { link: target } }), ID), null, "a symbolic link");
+  if (CAN_SYMLINK) assert.equal(await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: { link: target } }), ID), null, "a symbolic link");
   assert.equal(await findNoteOfLink(join(root, "nothing-here"), ID), null, "a missing folder");
   assert.equal(await findNoteOfLink(plant({ "a.md": "x" }), ID), null, "an unrelated folder");
 });
@@ -289,7 +290,7 @@ test("absorb-addon-v1 AC-5: a path that is a file fails at step write and names 
   assert.deepEqual(readdirSync(folder), ["a-file"]);
 });
 
-test("absorb-addon-v1 AC-5: a folder that cannot be written fails at step write, names the path and leaves no file", async () => {
+test("absorb-addon-v1 AC-5: a folder that cannot be written fails at step write, names the path and leaves no file", { skip: NO_POSIX_MODES }, async () => {
   assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from writing; run the suite as a normal user");
   const folder = fresh();
   chmodSync(folder, 0o555);
