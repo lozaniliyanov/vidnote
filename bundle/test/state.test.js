@@ -28,16 +28,16 @@ test("a missing state file gives the state of a first start", () => {
   assert.notEqual(firstState(), firstState());
 });
 
-test("a written state reads back equal, the folder is made and no temporary file stays", () => {
+test("a written state reads back equal, the folder is made and no temporary file stays", async () => {
   const path = join(dir, "made", "sub", "state.json");
-  writeState(path, good());
+  await writeState(path, good());
   assert.deepEqual(readState(path), good());
   assert.deepEqual(readdirSync(join(dir, "made", "sub")), ["state.json"]);
-  writeState(path, firstState());
+  await writeState(path, firstState());
   assert.deepEqual(readState(path), firstState());
 });
 
-test("a file that does not match the schema throws and names the file", () => {
+test("a file that does not match the schema throws and names the file", async () => {
   const withKey = { ...good(), extra: 1 };
   const withVerdictKey = good();
   withVerdictKey.verdicts["gemini-3.8-flash"].why = "x";
@@ -58,7 +58,7 @@ test("a file that does not match the schema throws and names the file", () => {
     const path = join(dir, `bad-${what.replace(/\W+/g, "-")}.json`);
     writeFileSync(path, JSON.stringify(body));
     assert.throws(() => readState(path), (e) => e.message.includes(path), what);
-    assert.throws(() => writeState(join(dir, "never", "state.json"), body), /state/i, `write: ${what}`);
+    await assert.rejects(writeState(join(dir, "never", "state.json"), body), /state/i, `write: ${what}`);
   }
   assert.equal(existsSync(join(dir, "never")), false);
   const broken = join(dir, "broken.json");

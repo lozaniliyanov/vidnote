@@ -6,6 +6,7 @@ import { attemptRecords, callModels, noticeText } from "./gemini.js";
 import { againOrder, ensureChecked, orderFor, StateFault } from "./models.js";
 import { deleteUpload, uploadFile, waitActive } from "./files.js";
 import { detail, mask } from "./mask.js";
+import { isObject } from "./util.js";
 
 // A link of this length or more is sampled at 0.25 frames a second, so that a long video costs fewer tokens.
 const LONG_SECONDS = 600;
@@ -54,7 +55,7 @@ function countsVideo(usage) {
     ([key, list]) =>
       key.endsWith("_tokens_by_modality") &&
       Array.isArray(list) &&
-      list.some((e) => e !== null && typeof e === "object" && typeof e.modality === "string" && e.modality.toLowerCase() === "video" && e.tokens > 0),
+      list.some((e) => isObject(e) && typeof e.modality === "string" && e.modality.toLowerCase() === "video" && e.tokens > 0),
   );
 }
 

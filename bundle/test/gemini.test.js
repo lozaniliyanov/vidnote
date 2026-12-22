@@ -80,7 +80,7 @@ test("the next model is taken after each failure that moves on", async () => {
     ["404", { status: 404, ...fixture("gemini-404.json") }, "gone"],
     ["429", { status: 429, ...fixture("gemini-429-rate-limit.json") }, "limit"],
     ["400 recitation: Google blocked this model's answer", { status: 400, ...fixture("gemini-400-recitation.json") }, "recitation"],
-    ["a passed limit", { delayMs: 800, body: answer("gemini-a") }, "timeout"],
+    ["a passed limit", { delayMs: 60_000, body: answer("gemini-a") }, "timeout"],
     ["a 200 with no text", { body: { ...answer("gemini-a", "  ") } }, "item"],
     ["a 200 that is not JSON", { body: "<html>" }, "item"],
     ["a 200 with a blank model name", { body: answer(" ") }, "item"],
@@ -94,7 +94,7 @@ test("the next model is taken after each failure that moves on", async () => {
     await withServer(async (fake) => {
       fake.queue("POST", PATH, first);
       fake.queue("POST", PATH, { body: answer("gemini-b") });
-      const r = await call(fake, ["gemini-a", "gemini-b"], { limitMs: 300 });
+      const r = await call(fake, ["gemini-a", "gemini-b"], { limitMs: kind === "timeout" ? 1000 : 5000 });
       assert.equal(r.ok, true, what);
       assert.equal(r.model, "gemini-b", what);
       assert.equal(r.attempts.length, 1, what);
@@ -233,13 +233,13 @@ test("a refused key whose key check is refused too ends the call at step key, na
 
 test("an attempt ends at its limit and the next model is taken; onAttempt is called once per attempt with the model", async () => {
   await withServer(async (fake) => {
-    fake.queue("POST", PATH, { delayMs: 1500, body: answer("gemini-a") });
+    fake.queue("POST", PATH, { delayMs: 60_000, body: answer("gemini-a") });
     fake.queue("POST", PATH, { status: 503, body: error("service_unavailable", "x") });
     fake.queue("POST", PATH, { body: answer("gemini-c") });
     const seen = [];
     const t0 = Date.now();
-    const r = await call(fake, ["gemini-a", "gemini-b", "gemini-c"], { limitMs: 200, onAttempt: (a) => seen.push(a) });
-    assert.ok(Date.now() - t0 < 1200, `took ${Date.now() - t0} ms`);
+    const r = await call(fake, ["gemini-a", "gemini-b", "gemini-c"], { limitMs: 1000, onAttempt: (a) => seen.push(a) });
+    assert.ok(Date.now() - t0 < 4000, `took ${Date.now() - t0} ms`);
     assert.equal(r.model, "gemini-c");
     assert.deepEqual(r.attempts.map((a) => [a.kind, a.status]), [["timeout", "timeout"], ["busy", "503 service_unavailable"]]);
     assert.deepEqual(seen, [

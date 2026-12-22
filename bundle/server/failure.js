@@ -1,24 +1,23 @@
 // The errors that a user sees, and their text.
-
-const oneLine = (text) => String(text).replace(/\s*[\r\n]+\s*/g, " ").trim();
+import { oneLine } from "./util.js";
 
 // A failure of `absorb` or `look`: a step, a source (none at step `key`) and one line of detail.
 export class Failure extends Error {
   constructor({ step, source, detail }) {
-    super(oneLine(detail));
+    super(oneLine(detail).trim());
     this.name = "Failure";
     this.step = step;
     this.source = source;
-    this.detail = oneLine(detail);
+    this.detail = this.message;
   }
 }
 
 // A refusal of `search_notes` or `read_note`: they have no step.
 export class Refusal extends Error {
   constructor(fault) {
-    super(oneLine(fault));
+    super(oneLine(fault).trim());
     this.name = "Refusal";
-    this.fault = oneLine(fault);
+    this.fault = this.message;
   }
 }
 

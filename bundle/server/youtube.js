@@ -3,6 +3,7 @@
 import { request } from "./http.js";
 import { detail, mask } from "./mask.js";
 import { Failure } from "./failure.js";
+import { parseJson } from "./util.js";
 
 const DURATION = /itemprop="duration"\s+content="PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/;
 const PUBLISHED = /itemprop="datePublished"\s+content="([^"]*)"/;
@@ -36,13 +37,9 @@ export async function readOembed(config, link, source) {
     throw fail(`the oEmbed request failed (${error.message})`);
   }
   if (response.status !== 200) throw fail(`oEmbed answered ${response.status}`);
-  let body;
-  try {
-    body = JSON.parse(response.text);
-  } catch {
-    throw fail("the oEmbed answer is not JSON");
-  }
-  const title = body !== null && typeof body === "object" ? body.title : undefined;
+  const body = parseJson(response.text);
+  if (body === null) throw fail("the oEmbed answer is not JSON");
+  const { title } = body;
   if (typeof title !== "string" || title.trim() === "") throw fail("the oEmbed answer has no title");
   const author = typeof body.author_name === "string" && body.author_name.trim() !== "" ? body.author_name : null;
   return { title, author };

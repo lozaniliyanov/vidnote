@@ -10,11 +10,12 @@ import { readNote, searchNotes } from "./find.js";
 import { mask } from "./mask.js";
 import { absorb } from "./absorb.js";
 import { look } from "./look.js";
+import { oneLine } from "./util.js";
 
 let key = null;
 
 function log(text) {
-  process.stderr.write(`[${NAME} ${new Date().toISOString()}] ${mask(String(text), key).replace(/[\r\n]+/g, " ")}\n`);
+  process.stderr.write(`[${NAME} ${new Date().toISOString()}] ${oneLine(mask(String(text), key))}\n`);
 }
 
 let settings;

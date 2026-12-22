@@ -8,6 +8,7 @@ import { AddressRefused, RequestTimeout, request } from "./http.js";
 import { readError } from "./gemini.js";
 import { detail, mask } from "./mask.js";
 import { Failure } from "./failure.js";
+import { isObject, parseJson } from "./util.js";
 
 // The name comes from Google's answer and becomes part of an address, so any other form is refused.
 const FILE_NAME = /^files\/[a-z0-9-]{1,40}$/;
@@ -23,15 +24,6 @@ function answered(response) {
   // The older error form repeats the status as its code.
   const code = error.code !== "" && error.code !== String(response.status) ? ` ${error.code}` : "";
   return `${response.status}${code}${error.message ? `: ${error.message}` : ""}`;
-}
-
-function parseFile(text) {
-  try {
-    const body = JSON.parse(text);
-    return body !== null && typeof body === "object" ? body : null;
-  } catch {
-    return null;
-  }
 }
 
 // Uploads the bytes of `file` ({path, mime}) and gives `{name, uri, state}` as Google reports them after the last chunk.
@@ -87,8 +79,8 @@ export async function uploadFile(config, file, source) {
     await handle.close();
   }
 
-  const reported = parseFile(last.text)?.file;
-  if (reported === null || typeof reported !== "object" || typeof reported.name !== "string" || !FILE_NAME.test(reported.name)) {
+  const reported = parseJson(last.text)?.file;
+  if (!isObject(reported) || typeof reported.name !== "string" || !FILE_NAME.test(reported.name)) {
     throw fail("the last chunk's answer names no file");
   }
   if (typeof reported.uri !== "string" || reported.uri === "") throw fail(`the file ${reported.name} has no address`);
@@ -119,7 +111,7 @@ export async function waitActive(config, uploaded, source) {
       throw fail(`the look at the state of ${uploaded.name} got no answer (${error.message})`);
     }
     if (response.status !== 200) throw fail(`the look at the state of ${uploaded.name} answered ${answered(response)}`);
-    const body = parseFile(response.text);
+    const body = parseJson(response.text);
     state = body?.state;
     if (typeof body?.uri === "string" && body.uri !== "") uri = body.uri;
   }

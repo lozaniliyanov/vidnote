@@ -4,8 +4,7 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Refusal } from "./failure.js";
 import { readHeader } from "./note.js";
-
-const LINE_BREAK_OR_NUL = /[\u0000\n\r\u000B\u000C\u0085\u2028\u2029]/;
+import { oneLine } from "./util.js";
 
 async function listing(folder) {
   try {
@@ -19,7 +18,7 @@ async function listing(folder) {
 // Finds the notes that hold a fixed text, in any letter case. File names start with the date, so descending order
 // gives the newest first.
 export async function searchNotes(folder, query, limit) {
-  if (LINE_BREAK_OR_NUL.test(query)) throw new Refusal("the query must not hold a line break or a NUL character");
+  if (query.includes("\u0000") || oneLine(query) !== query) throw new Refusal("the query must not hold a line break or a NUL character");
   const wanted = query.toLowerCase();
   const names = (await listing(folder)).filter((n) => n.endsWith(".md")).sort().reverse();
   const found = [];

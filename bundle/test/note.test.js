@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, readdirSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { localDate, noteName, header, noteText, checkBody, findNoteOfLink, readHeader, replaceNote, writeNote } from "../server/note.js";
+import { noteName, header, noteText, checkBody, findNoteOfLink, readHeader, replaceNote, writeNote } from "../server/note.js";
 import { Failure } from "../server/failure.js";
+import { localDate } from "../server/util.js";
 import { CAN_SYMLINK, NO_POSIX_MODES, blockReplace, withFs } from "./platform.js";
 
 const ID = "abcDEF_-123";

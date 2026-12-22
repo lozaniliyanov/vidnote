@@ -1,9 +1,10 @@
 // Hides API keys in every text that leaves the server, except the text of a note: the value of the user's key, and any
 // text that starts "AIza", as Google's keys do.
+import { oneLine } from "./util.js";
+
 const GOOGLE_KEY = /AIza[^\s"'\\]*/g;
 const MASKED_GOOGLE_KEY = "AIza***";
 const MASKED_KEY = "***";
-const LINE_BREAK = /\r\n|[\n\u000B\u000C\r\u0085\u2028\u2029]/g;
 const MAX_DETAIL = 200;
 
 // Splits the text into plain and masked pieces. A masked piece is never cut: a cut could leave "AIza", which a second
@@ -37,10 +38,9 @@ export function mask(text, key) {
 
 // The masked text as one line of at most 200 code points.
 export function detail(text, key) {
-  const oneLine = text.replaceAll("\u0000", "\uFFFD").replace(LINE_BREAK, " ");
   let room = MAX_DETAIL;
   let out = "";
-  for (const piece of pieces(oneLine, key)) {
+  for (const piece of pieces(oneLine(text.replaceAll("\u0000", "\uFFFD")), key)) {
     const points = [...piece.text];
     if (points.length <= room) {
       out += piece.text;

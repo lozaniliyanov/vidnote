@@ -2,6 +2,7 @@
 // an exception, so that the caller can name every attempt.
 import { request, RequestTimeout, ConnectionLost } from "./http.js";
 import { detail, mask } from "./mask.js";
+import { isObject, localDate, oneLine, parseJson } from "./util.js";
 
 const INTERACTIONS = "/v1beta/interactions";
 const MODELS = "/v1beta/models";
@@ -17,16 +18,6 @@ const DEFAULT_RETRY_AFTER_MS = 60_000;
 const PACIFIC = "America/Los_Angeles";
 const KEY_SETTING = "gemini_api_key";
 
-function parseJson(text) {
-  if (typeof text !== "string" || text.trim() === "") return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const codeOf = (error) => (typeof error.code === "string" ? error.code : typeof error.code === "number" ? String(error.code) : "");
 const stringOf = (v) => (typeof v === "string" ? v : "");
 
@@ -114,8 +105,7 @@ function retryAfter(headers, now) {
 
 // yyyy-mm-dd HH:MM in the time zone of this computer.
 export function localTime(date) {
-  const p = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}`;
+  return `${localDate(date)} ${date.toTimeString().slice(0, 5)}`;
 }
 
 const headersOf = (key) => ({ "x-goog-api-key": key, "content-type": "application/json" });
@@ -294,7 +284,7 @@ export function failureText(attempts, keepProviderText) {
     .filter((t) => t instanceof Date);
   const earliest = times.length === 0 ? null : new Date(Math.min(...times.map((t) => t.getTime())));
   const when = earliest === null ? "Google gave no time to try again." : `Try again after ${localTime(earliest)} local time.`;
-  return mask(`every model failed: ${lines.join("; ")}. ${when}`, null).replace(/[\r\n]+/g, " ");
+  return oneLine(mask(`every model failed: ${lines.join("; ")}. ${when}`, null));
 }
 
 function listFailed(what, key) {

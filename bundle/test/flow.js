@@ -40,7 +40,7 @@ export async function flow(fn, { state = freshState() } = {}) {
   const youtube = await startFakeServer();
   const home = mkdtempSync(join(tmpdir(), "vidnote-flow-"));
   const statePath = join(home, ".vidnote", "state.json");
-  if (state !== null) writeState(statePath, state);
+  if (state !== null) await writeState(statePath, state);
   const logs = [];
   const folder = join(home, "notes");
   const ctx = {
@@ -60,12 +60,12 @@ export async function flow(fn, { state = freshState() } = {}) {
       statePath,
       limits: {
         attemptMs: 1000,
-        testCallMs: 300,
-        orderCallMs: 300,
+        testCallMs: 5000,
+        orderCallMs: 5000,
         listPageMs: 1000,
         youtubeMs: 1000,
         deleteMs: 1000,
-        activeWaitMs: 300,
+        activeWaitMs: 5000,
         uploadRequestMs: 1000,
         uploadChunkBytes: 4,
         activePollMs: 20,

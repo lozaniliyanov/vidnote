@@ -1,7 +1,6 @@
 // The state file: the results of the model check and the two orders of models.
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { isObject, replaceFile } from "./util.js";
 
 const VERDICTS = Object.freeze(["usable", "alias", "refused", "undecided"]);
 
@@ -15,17 +14,16 @@ export function firstState() {
 const KEYS = ["checked_at", "verdicts", "best", "plenty", "ranked"];
 
 const isTime = (v) => typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) && !Number.isNaN(Date.parse(v));
-const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // Gives the fault as text, or null when the value is a valid state.
 function fault(s) {
-  if (!isPlain(s)) return "not an object";
+  if (!isObject(s)) return "not an object";
   for (const k of Object.keys(s)) if (!KEYS.includes(k)) return `unknown key "${k}"`;
   for (const k of KEYS) if (!(k in s)) return `missing key "${k}"`;
   if (s.checked_at !== null && !isTime(s.checked_at)) return "checked_at must be an ISO time or null";
-  if (!isPlain(s.verdicts)) return "verdicts must be an object";
+  if (!isObject(s.verdicts)) return "verdicts must be an object";
   for (const [name, v] of Object.entries(s.verdicts)) {
-    if (!isPlain(v)) return `verdicts.${name} must be an object`;
+    if (!isObject(v)) return `verdicts.${name} must be an object`;
     for (const k of Object.keys(v)) if (k !== "verdict" && k !== "at") return `unknown key "${k}" in verdicts.${name}`;
     if (!VERDICTS.includes(v.verdict)) return `verdicts.${name}.verdict must be one of ${VERDICTS.join(", ")}`;
     if (!isTime(v.at)) return `verdicts.${name}.at must be an ISO time`;
@@ -58,18 +56,12 @@ export function readState(path) {
   return parsed;
 }
 
-// A temporary file, then a rename: a reader sees the old file or the new one, never a part.
-export function writeState(path, state) {
+export async function writeState(path, state) {
   const f = fault(state);
   if (f !== null) throw new Error(`a state to write to ${path} is not a state: ${f}`);
-  const folder = dirname(path);
-  mkdirSync(folder, { recursive: true });
-  const temp = join(folder, `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   try {
-    writeFileSync(temp, JSON.stringify(state, null, 2) + "\n", { flag: "wx" });
-    renameSync(temp, path);
+    await replaceFile(path, JSON.stringify(state, null, 2) + "\n");
   } catch (e) {
-    rmSync(temp, { force: true });
     throw new Error(`the state file ${path} cannot be written: ${e.message}`);
   }
 }

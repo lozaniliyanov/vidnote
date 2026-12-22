@@ -5,6 +5,7 @@ import { callModels, listModels } from "./gemini.js";
 import { readState, writeState } from "./state.js";
 import { mask } from "./mask.js";
 import { MODEL_CHECK_CLIP_BASE64 } from "./clip.js";
+import { isObject, parseJson } from "./util.js";
 
 const ORDER_NAMES = ["best", "plenty"];
 const EVERY_MS = 24 * 3_600_000;
@@ -79,13 +80,8 @@ const sameSet = (a, b) => a.length === b.length && new Set(a).size === new Set([
 // every model of `asked` once and nothing else.
 function readOrders(text, asked) {
   const fenced = text.trim().match(/^(```|~~~)[^\r\n]*\r?\n([\s\S]*)\1$/);
-  let root;
-  try {
-    root = JSON.parse(fenced ? fenced[2] : text.trim());
-  } catch {
-    return null;
-  }
-  if (root === null || typeof root !== "object" || Array.isArray(root)) return null;
+  const root = parseJson(fenced ? fenced[2] : text);
+  if (!isObject(root)) return null;
   const keys = Object.keys(root);
   if (keys.length !== 2 || !keys.includes("best") || !keys.includes("plenty")) return null;
   for (const k of ORDER_NAMES) {
@@ -104,9 +100,9 @@ function read(config) {
   }
 }
 
-function write(config, state) {
+async function write(config, state) {
   try {
-    writeState(config.statePath, state);
+    await writeState(config.statePath, state);
   } catch (e) {
     throw new StateFault(e.message);
   }
@@ -154,7 +150,7 @@ async function check(config, state) {
     verdicts[name] = { verdict, at: config.now().toISOString() };
     // Each verdict is written as it comes, so a check that a restart cuts goes on with the models that are left.
     current = { ...current, verdicts: { ...verdicts } };
-    write(config, current);
+    await write(config, current);
     log(config, `model check: ${name} ${verdict}`);
   }
   const asked = sequence(state.best, listed, verdicts);
@@ -169,7 +165,7 @@ async function check(config, state) {
     if (!ranked) log(config, "model order: the answer was not taken, both orders stay in the sequence asked");
   }
   const done = { checked_at: listedAt.toISOString(), verdicts: { ...verdicts }, best, plenty, ranked };
-  write(config, done);
+  await write(config, done);
   log(config, `model check done: best ${best.join(", ")}; plenty ${plenty.join(", ")}${ranked ? "" : "; not ranked"}`);
   return done;
 }

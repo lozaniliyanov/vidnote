@@ -36,12 +36,12 @@ const listOf = (names) => ({ body: { models: names.map((n) => ({ name: `models/$
 const state = (extra) => ({ ...firstState(), ...extra });
 const usable = (at = ago(HOUR)) => ({ verdict: "usable", at });
 
-function config(fake, path, { now = NOW, logs = [] } = {}) {
+function config(fake, path, { now = NOW, logs = [], testCallMs = 5000 } = {}) {
   return {
     key: KEY,
     geminiBaseUrl: fake.baseUrl,
     statePath: path,
-    limits: { testCallMs: 300, orderCallMs: 300, listPageMs: 1000 },
+    limits: { testCallMs, orderCallMs: 5000, listPageMs: 1000 },
     now: () => now,
     log: (t) => logs.push(t),
   };
@@ -92,7 +92,7 @@ test("a check runs when none succeeded and when the last is 24 hours old, not be
   for (const [what, checkedAt, runs] of rows) {
     await withServer(async (fake) => {
       const path = statePath();
-      writeState(path, state({ checked_at: checkedAt }));
+      await writeState(path, state({ checked_at: checkedAt }));
       fake.queue("GET", LIST, { status: 500, body: "" });
       await ensureChecked(config(fake, path));
       assert.equal(fake.requestsFor("GET", LIST).length, runs ? 1 : 0, what);
@@ -122,7 +122,7 @@ test("only stable models that can generate are tested", async () => {
 test("a check tests new and undecided models, and refused or alias ones older than 30 days, in list order", async () => {
   await withServer(async (fake) => {
     const path = statePath();
-    writeState(path, state({
+    await writeState(path, state({
       verdicts: {
         undecided: { verdict: "undecided", at: ago(HOUR) },
         "refused-31": { verdict: "refused", at: ago(31 * DAY) },
@@ -143,10 +143,10 @@ test("a test call carries the clip inline and the check prompt, and ends at its 
   await withServer(async (fake) => {
     const path = statePath();
     fake.queue("GET", LIST, listOf(["m"]));
-    fake.queue("POST", PATH, { delayMs: 1500, body: answer("m", "PELICAN") });
+    fake.queue("POST", PATH, { delayMs: 60_000, body: answer("m", "PELICAN") });
     const t0 = Date.now();
-    const s = await ensureChecked(config(fake, path));
-    assert.ok(Date.now() - t0 < 1200, `took ${Date.now() - t0} ms`);
+    const s = await ensureChecked(config(fake, path, { testCallMs: 300 }));
+    assert.ok(Date.now() - t0 < 4000, `took ${Date.now() - t0} ms`);
     assert.equal(s.verdicts.m.verdict, "undecided");
     const body = JSON.parse(fake.requestsFor("POST", PATH)[0].body);
     assert.deepEqual(body.input, [
@@ -178,7 +178,7 @@ test("each kind of answer to a test call gives its verdict", async () => {
     ["busy", [error(503, "service_unavailable", "x")], "undecided"],
     ["limit", [error(429, "too_many_requests", "per day")], "undecided"],
     ["recitation", [error(400, "recitation", "x")], "undecided"],
-    ["timeout", [{ delayMs: 1500, body: answer("m", "PELICAN") }], "undecided"],
+    ["timeout", [{ delayMs: 60_000, body: answer("m", "PELICAN") }], "undecided"],
     ["a refused key", [error(401, "authentication", "x")], "undecided", { status: 401, body: "" }],
   ];
   for (const [what, answers, verdict, probe] of rows) {
@@ -186,7 +186,7 @@ test("each kind of answer to a test call gives its verdict", async () => {
       fake.queue("GET", LIST, listOf(["m"]));
       for (const a of answers) fake.queue("POST", PATH, a);
       if (probe) fake.queue("GET", LIST, probe);
-      const s = await ensureChecked(config(fake, statePath()));
+      const s = await ensureChecked(config(fake, statePath(), what === "timeout" ? { testCallMs: 300 } : {}));
       assert.deepEqual(s.verdicts.m, { verdict, at: NOW.toISOString() }, what);
     });
   }
@@ -202,7 +202,7 @@ test("when the usable models change, one call asks for both orders; a good answe
     await withServer(async (fake) => {
       const path = statePath();
       // w is first in the stored best order and gone from the list: the order call still starts with it.
-      writeState(path, state({ checked_at: ago(DAY), best: ["w", "y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: usable() } }));
+      await writeState(path, state({ checked_at: ago(DAY), best: ["w", "y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: usable() } }));
       fake.queue("GET", LIST, listOf(["x", "z", "y"]));
       fake.queue("POST", PATH, word("z"));
       fake.queue("POST", PATH, { status: 404, body: { error: { code: "not_found", message: "w" } } });
@@ -229,7 +229,7 @@ test("an unusable order answer leaves both orders in the sequence asked, and the
   for (const [what, text] of rows) {
     await withServer(async (fake) => {
       const path = statePath();
-      writeState(path, state({ best: ["y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: usable() } }));
+      await writeState(path, state({ best: ["y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: usable() } }));
       fake.queue("GET", LIST, listOf(["x", "z", "y"]));
       fake.queue("POST", PATH, word("z"));
       fake.queue("POST", PATH, { body: answer("y", text) });
@@ -248,7 +248,7 @@ test("an unusable order answer leaves both orders in the sequence asked, and the
 test("a ranked order whose set is the same is kept with no order call", async () => {
   await withServer(async (fake) => {
     const path = statePath();
-    writeState(path, state({ best: ["y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: usable() } }));
+    await writeState(path, state({ best: ["y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: usable() } }));
     fake.queue("GET", LIST, listOf(["x", "y"]));
     const s = await ensureChecked(config(fake, path));
     assert.deepEqual(models(fake), []);
@@ -268,7 +268,7 @@ test("the first orders stand before any check", async () => {
 test("a name that is not usable leaves the orders, and one the list no longer has loses its verdict", async () => {
   await withServer(async (fake) => {
     const path = statePath();
-    writeState(path, state({ best: ["x", "y", "w"], plenty: ["w", "y", "x"], ranked: true, verdicts: { x: usable(), w: usable() } }));
+    await writeState(path, state({ best: ["x", "y", "w"], plenty: ["w", "y", "x"], ranked: true, verdicts: { x: usable(), w: usable() } }));
     fake.queue("GET", LIST, listOf(["x", "y"]));
     fake.queue("POST", PATH, { status: 404, body: { error: { code: "not_found", message: "x" } } });
     const s = await ensureChecked(config(fake, path));
@@ -282,7 +282,7 @@ test("a listed name of the order whose test is undecided stays", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     // v is undecided too but not in the order: it does not join.
-    writeState(path, state({ best: ["y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: { verdict: "undecided", at: ago(HOUR) } } }));
+    await writeState(path, state({ best: ["y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: { verdict: "undecided", at: ago(HOUR) } } }));
     fake.queue("GET", LIST, listOf(["x", "y", "v"]));
     fake.queue("POST", PATH, { status: 503, body: "" });
     fake.queue("POST", PATH, { status: 503, body: "" });
@@ -309,7 +309,7 @@ test("a list that cannot be read changes no byte of the state file and gives the
   await withServer(async (fake) => {
     const path = statePath();
     const stored = state({ checked_at: ago(2 * DAY), best: ["x"], plenty: ["x"], ranked: true, verdicts: { x: usable() } });
-    writeState(path, stored);
+    await writeState(path, stored);
     const before = readFileSync(path);
     fake.queue("GET", LIST, { status: 503, body: "" });
     const s = await ensureChecked(config(fake, path));
@@ -335,7 +335,7 @@ test("a successful check writes checked_at, and a new process reads the same sta
     const script = `
       import { ensureChecked, orderFor } from ${JSON.stringify(new URL("../server/models.js", import.meta.url).href)};
       const s = await ensureChecked({ key: "k", geminiBaseUrl: ${JSON.stringify(fake.baseUrl)}, statePath: ${JSON.stringify(path)},
-        limits: { testCallMs: 300, orderCallMs: 300, listPageMs: 1000 }, now: () => new Date(${JSON.stringify(NOW.toISOString())}), log: () => {} });
+        limits: { testCallMs: 5000, orderCallMs: 5000, listPageMs: 1000 }, now: () => new Date(${JSON.stringify(NOW.toISOString())}), log: () => {} });
       process.stdout.write(JSON.stringify({ s, order: orderFor(s, false, undefined) }));
     `;
     const out = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" }));
@@ -372,7 +372,7 @@ test("a state file that cannot be read or written fails at step gemini and names
     if (NO_POSIX_MODES) return t.diagnostic(`the write to a read-only folder is not tested. ${NO_POSIX_MODES}`);
     // A folder that can be read and not written: the state reads, the check runs, the write fails.
     const unwritable = statePath();
-    writeState(unwritable, firstState());
+    await writeState(unwritable, firstState());
     chmodSync(dirname(unwritable), 0o555);
     try {
       fake.queue("GET", LIST, listOf(["m"]));

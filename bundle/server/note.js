@@ -1,16 +1,9 @@
 // The note file: its name, its header, the check of its body, and the ways to find, write and replace it.
-import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link, lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, link, lstat, readdir } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
-
-const pad = (n, width) => String(n).padStart(width, "0");
-
-// In the time zone of this computer.
-export function localDate(now) {
-  return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1, 2)}-${pad(now.getDate(), 2)}`;
-}
+import { localDate, parseJson, replaceFile, writeWhole } from "./util.js";
 
 // `source` is the result of parseSource.
 export function noteName(source, now) {
@@ -63,12 +56,7 @@ export function readHeader(text) {
     const key = lines[i].slice(0, colon);
     const at = KEYS.indexOf(key);
     if (at <= last) return null;
-    let value;
-    try {
-      value = JSON.parse(lines[i].slice(colon + 2));
-    } catch {
-      return null;
-    }
+    const value = parseJson(lines[i].slice(colon + 2));
     if (typeof value !== "string") return null;
     found[key] = value;
     last = at;
@@ -149,61 +137,41 @@ function checkName(name) {
   }
 }
 
-const writeFailure = (folder, why) => new Failure({ step: "write", source: folder, detail: `the notes folder ${folder} cannot be written: ${why}` });
+const writeFailure = (folder, error) =>
+  new Failure({ step: "write", source: folder, detail: `the notes folder ${folder} cannot be written: ${error.code ?? error.message}` });
 
-// Never replaces a file. The text goes to a temporary file first, so nobody sees a half-written note. A hard link then
-// puts it in place, because a link fails when the name is taken, where a rename would replace the file. A file system
-// without hard links gets a copy with COPYFILE_EXCL, which refuses a taken name too.
+// Never replaces a file. A hard link puts the note in place, because a link fails when the name is taken, where a rename
+// would replace the file. A file system without hard links gets a copy with COPYFILE_EXCL, which refuses a taken name
+// too.
 export async function writeNote(folder, name, text) {
   checkName(name);
-  try {
-    await mkdir(folder, { recursive: true });
-  } catch (error) {
-    throw writeFailure(folder, `${error.code ?? error.message}`);
-  }
-  const temporary = join(folder, `.${randomBytes(8).toString("hex")}.tmp`);
   const target = join(folder, name);
-  try {
+  const place = async (temporary) => {
     try {
-      await writeFile(temporary, text, { flag: "wx" });
-    } catch (error) {
-      throw writeFailure(folder, `${error.code ?? error.message}`);
-    }
-    try {
-      await link(temporary, target);
+      await link(temporary, target).catch((error) => {
+        if (error.code === "EEXIST") throw error;
+        return copyFile(temporary, target, constants.COPYFILE_EXCL);
+      });
+      return { status: "written", name };
     } catch (error) {
       if (error.code === "EEXIST") return { status: "taken", name };
-      try {
-        await copyFile(temporary, target, constants.COPYFILE_EXCL);
-      } catch (copyError) {
-        if (copyError.code === "EEXIST") return { status: "taken", name };
-        throw writeFailure(folder, `${copyError.code ?? copyError.message}`);
-      }
+      throw error;
     }
-    return { status: "written", name };
-  } finally {
-    await rm(temporary, { force: true });
+  };
+  try {
+    return await writeWhole(target, text, place);
+  } catch (error) {
+    throw writeFailure(folder, error);
   }
 }
 
-// The only write that replaces a note. A rename is one step, so the old note stays whole until the new one is there.
+// The only write that replaces a note.
 export async function replaceNote(folder, name, text) {
   checkName(name);
   try {
-    await mkdir(folder, { recursive: true });
-  } catch (error) {
-    throw writeFailure(folder, `${error.code ?? error.message}`);
-  }
-  const temporary = join(folder, `.${randomBytes(8).toString("hex")}.tmp`);
-  try {
-    try {
-      await writeFile(temporary, text, { flag: "wx" });
-      await rename(temporary, join(folder, name));
-    } catch (error) {
-      throw writeFailure(folder, `${error.code ?? error.message}`);
-    }
+    await replaceFile(join(folder, name), text);
     return { status: "written", name };
-  } finally {
-    await rm(temporary, { force: true });
+  } catch (error) {
+    throw writeFailure(folder, error);
   }
 }

@@ -3,10 +3,11 @@
 import { lstat, readFile, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
-import { checkBody, findNoteOfLink, header, localDate, noteName, noteText, readHeader, replaceNote, writeNote } from "./note.js";
+import { checkBody, findNoteOfLink, header, noteName, noteText, readHeader, replaceNote, writeNote } from "./note.js";
 import { readOembed, readWatchPage } from "./youtube.js";
 import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
 import { detail } from "./mask.js";
+import { localDate } from "./util.js";
 
 // Reads a kept note. `model` is left out when the note's header names none.
 async function kept(folder, name, fail) {

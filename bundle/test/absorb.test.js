@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { absorb } from "../server/absorb.js";
 import { look } from "../server/look.js";
 import { Failure, failureText } from "../server/failure.js";
-import { localDate, readHeader } from "../server/note.js";
+import { readHeader } from "../server/note.js";
+import { localDate } from "../server/util.js";
 import { readState } from "../server/state.js";
 import {
   ABSORB_PROMPT, BODY, FILE_NAME, FILE_URI, ID, INTERACTIONS, KEY, LINK, NOW, UPLOAD, WATCH, answer, flow, freshState,
@@ -286,7 +287,9 @@ test("a refused start, the state FAILED, a wait above the limit and an upload ad
     await flow(async (ctx) => {
       queue(ctx);
       const path = ctx.videoFile();
-      const f = await failed(absorb(ctx.config(), { source: path }, noop));
+      const config = ctx.config();
+      if (what === "a wait above the limit") config.limits.activeWaitMs = 300;
+      const f = await failed(absorb(config, { source: path }, noop));
       assert.equal(f.step, "upload", what);
       assert.match(f.detail, why, what);
       assert.equal(f.source, path, what);
