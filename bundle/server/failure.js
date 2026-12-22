@@ -1,4 +1,4 @@
-// The six steps of a call and the one text of a failure.
+// The errors that a user sees, and their text.
 export const STEPS = Object.freeze(["key", "source", "upload", "gemini", "check", "write"]);
 
 const oneLine = (text) => String(text).replace(/\s*[\r\n]+\s*/g, " ").trim();

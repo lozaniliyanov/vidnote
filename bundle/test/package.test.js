@@ -47,12 +47,12 @@ function filesUnder(dir) {
 
 const isText = (buffer) => !buffer.includes(0);
 
-// A statement of a text: one line that holds every one of the patterns.
+// True when one line of the text matches every pattern.
 function hasLine(text, patterns) {
   return text.split("\n").some((line) => patterns.every((p) => p.test(line)));
 }
 
-test("absorb-addon-v1 AC-33: the plugin names the bundle's path, the file is there, and the plugin holds one skill", () => {
+test("the plugin names the bundle's path, the file is there, and the plugin holds one skill", () => {
   const plugin = readJson(".claude-plugin/plugin.json");
   assert.equal(plugin.name, "vidnote");
   assert.equal(plugin.mcpServers, "./servers/vidnote.mcpb");
@@ -66,7 +66,7 @@ test("absorb-addon-v1 AC-33: the plugin names the bundle's path, the file is the
   assert.ok(existsSync(join(ROOT, "skills", "vidnote", "SKILL.md")));
 });
 
-test("absorb-addon-v1 AC-33: the skill holds each of the eleven statements", () => {
+test("the skill holds each of the eleven statements", () => {
   const skill = readText("skills/vidnote/SKILL.md");
   const front = /^---\n([\s\S]*?)\n---\n/.exec(skill);
   assert.ok(front, "the skill starts with front matter");
@@ -92,7 +92,7 @@ test("absorb-addon-v1 AC-33: the skill holds each of the eleven statements", () 
   }
 });
 
-test("absorb-addon-v1 AC-34: the README holds the three installs, the key page, Google's words and each line of the rules", () => {
+test("the README holds the three installs, the key page, Google's words and each line of the rules", () => {
   const readme = readText("README.md");
   for (const needle of [
     "claude plugin install vidnote --marketplace lozaniliyanov/vidnote",
@@ -123,7 +123,6 @@ test("absorb-addon-v1 AC-34: the README holds the three installs, the key page, 
   })) {
     assert.match(readme, pattern, `the README lacks: ${what}`);
   }
-  // AC-34 as changed 20/12/2026: the models tried, the debug log for a bug report, the tools only with the key.
   for (const [what, pattern] of Object.entries({
     "a result lists the models tried": /lists? (each|the) models? (it )?tried/i,
     "claude --debug=mcp for a bug report": /bug report[^]*`claude --debug=mcp`/,
@@ -137,9 +136,9 @@ test("absorb-addon-v1 AC-34: the README holds the three installs, the key page, 
   for (const setting of ["gemini_api_key", "notes_folder", "plenty_first"]) assert.ok(readme.includes(`\`${setting}\``), `the README names the setting ${setting}`);
 });
 
-test("absorb-addon-v1 AC-34: the README says how a link is absorbed again, and that it works for a link only", () => {
+test("the README says how a link is absorbed again, and that it works for a link only", () => {
   const readme = readText("README.md");
-  // The README wraps its lines: one space stands for each line break.
+  // The README wraps its lines, so a line break counts as a space.
   const section = readme.slice(readme.indexOf("## Which model answered"), readme.indexOf("For a bug report")).replace(/\s+/g, " ");
   for (const [what, pattern] of Object.entries({
     "on the user's word, absorb the link again": /ask Claude to absorb the link again/,
@@ -152,7 +151,7 @@ test("absorb-addon-v1 AC-34: the README says how a link is absorbed again, and t
   }
 });
 
-test("absorb-addon-v1 AC-34: no tracked file and no file of the packed bundle outside node_modules names the other platform or its short videos", () => {
+test("no tracked file, and no packed file outside node_modules, names a platform that vidnote does not take", () => {
   const listed = execFileSync("git", ["-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { maxBuffer: 64 * 1024 * 1024 })
     .toString("utf8").split("\0").filter((p) => p !== "");
   assert.ok(listed.length > 10, "git lists the files of the repository");
@@ -173,7 +172,7 @@ test("absorb-addon-v1 AC-34: no tracked file and no file of the packed bundle ou
   assert.deepEqual(packHits, [], "packed files that name the platform");
 });
 
-test("absorb-addon-v1 AC-33: the marketplace lists the plugin once, from the repository root", () => {
+test("the marketplace lists the plugin once, from the repository root", () => {
   const plugin = readJson(".claude-plugin/plugin.json");
   const market = readJson(".claude-plugin/marketplace.json");
   assert.equal(market.name, "vidnote");
@@ -183,8 +182,7 @@ test("absorb-addon-v1 AC-33: the marketplace lists the plugin once, from the rep
   assert.equal(market.plugins[0].source, "./");
 });
 
-// S-31: the push guard of the publisher's computers lets no file that is not text go to GitHub, and it opens the
-// packed bundle. So no tracked file but the pack, and no file inside the pack, may be anything but UTF-8 text.
+// The repository and the pack hold only text, so that a scan for secrets can read every file before it is published.
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 function isUtf8Text(buffer) {
   if (buffer.includes(0)) return false;
@@ -196,7 +194,7 @@ function isUtf8Text(buffer) {
   }
 }
 
-test("absorb-addon-v1 S-31: every tracked file but the pack, and every file inside the pack, is UTF-8 text", () => {
+test("every tracked file but the pack, and every file inside the pack, is UTF-8 text", () => {
   const tracked = execFileSync("git", ["-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { maxBuffer: 64 * 1024 * 1024 })
     .toString("utf8").split("\0").filter((p) => p !== "" && p !== "servers/vidnote.mcpb");
   assert.ok(tracked.length > 10, "git lists the files of the repository");
@@ -215,7 +213,7 @@ test("absorb-addon-v1 S-31: every tracked file but the pack, and every file insi
   }
 });
 
-test("absorb-addon-v1 S-30: the packed bundle's server, prompts, manifest and clip equal the source, and it holds no test folder", () => {
+test("the packed bundle's server, prompts, manifest and clip equal the source, and it holds no test folder", () => {
   const entries = packEntries();
   assert.deepEqual(entries.filter((e) => e === "test/" || e.startsWith("test/")), [], "the pack holds a test folder");
   const files = entries.filter((e) => !e.endsWith("/"));

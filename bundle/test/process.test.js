@@ -1,5 +1,5 @@
-// The server started as the bundle's manifest starts it, spoken to over stdio line by line, so that every byte of
-// stdout is seen.
+// Starts the server as the manifest says and reads its stdout line by line. The SDK's client would hide a line that is
+// not MCP.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -12,7 +12,7 @@ import { ID, INTERACTIONS, KEY, LINK, OEMBED, WATCH, answer, flow, freshState } 
 const bundle = dirname(dirname(fileURLToPath(import.meta.url)));
 const manifest = JSON.parse(readFileSync(join(bundle, "manifest.json"), "utf8"));
 
-// The command, the arguments and the variables of the manifest, with its placeholders filled as a host fills them.
+// Fills the placeholders of the manifest as an MCP host does.
 function launch(settings, extraEnv) {
   const fill = (text) => text.replace("${__dirname}", bundle).replace(/\$\{user_config\.(\w+)\}/g, (_, name) => settings[name]);
   const { command, args, env } = manifest.server.mcp_config;
@@ -61,7 +61,7 @@ function launch(settings, extraEnv) {
   return { send, answerTo, end, lines, stderr: () => err, rest: () => out };
 }
 
-test("absorb-addon-v1 T4-19 and AC-20: the server started as the bundle starts it lists the four tools and absorbs one link, sends one progress message per attempt, and only MCP messages are on stdout", async () => {
+test("the server, started as the manifest says, absorbs a link with progress and writes only MCP to stdout", async () => {
   await flow(async (ctx) => {
     ctx.youtube.queue("GET", "/oembed", { body: OEMBED });
     ctx.youtube.queue("GET", "/watch", { body: WATCH });
@@ -80,16 +80,14 @@ test("absorb-addon-v1 T4-19 and AC-20: the server started as the bundle starts i
       server.send({ id: 3, method: "tools/call", params: { name: "absorb", arguments: { source: LINK }, _meta: { progressToken: "p1" } } });
       const called = (await server.answerTo(3)).result;
       assert.equal(called.isError, undefined, JSON.stringify(called));
-      // The date of the note is the server's own clock; the test's NOW is not passed in.
+      // The date comes from the server's own clock, so only its form is known.
       assert.match(called.structuredContent.note, new RegExp(`^\\d{4}-\\d\\d-\\d\\d-${ID}\\.md$`));
       assert.equal(called.structuredContent.model, "gemini-b");
-      // absorb-addon-v1 AC-20: the records of the two attempts arrive in the result.
       const { attempts } = called.structuredContent;
       assert.ok(Array.isArray(attempts), JSON.stringify(called.structuredContent));
       assert.deepEqual(attempts.map((a) => [a.model, a.result]), [["gemini-a", "busy"], ["gemini-b", "answered"]]);
       for (const a of attempts) assert.ok(Number.isInteger(a.seconds) && a.seconds >= 0, JSON.stringify(a));
 
-      // absorb-addon-v1 AC-20: one progress message per attempt, naming the model.
       const messages = server.lines.map((l) => JSON.parse(l));
       const progress = messages.filter((m) => m.method === "notifications/progress").map((m) => m.params);
       assert.deepEqual(progress, [
@@ -98,7 +96,6 @@ test("absorb-addon-v1 T4-19 and AC-20: the server started as the bundle starts i
       ]);
       for (const m of messages) assert.equal(m.jsonrpc, "2.0");
       assert.equal(server.rest(), "");
-      // absorb-addon-v1 AC-3: the key is in no line of stderr and no message.
       assert.ok(server.stderr().length > 0);
       assert.ok(!server.stderr().includes(KEY));
       assert.ok(!server.lines.join("\n").includes(KEY));
@@ -106,6 +103,6 @@ test("absorb-addon-v1 T4-19 and AC-20: the server started as the bundle starts i
     } finally {
       await server.end();
     }
-    // The server reads its own clock: the model check is fresh by that clock, so no check runs.
+    // A fresh check by the server's own clock, so that it runs no model check.
   }, { state: freshState({ checked_at: new Date().toISOString() }) });
 });

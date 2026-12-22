@@ -1,7 +1,6 @@
-// The clip of a model's test call (AC-17): an MP4 of 1 second, 320 x 180, that shows the written word PELICAN.
-// 3,411 bytes; sha256 917bf56bf69eb4b317879e346bf3b285830ab4bf2f9c0a4fc5c8f130ec238170 (a test holds it).
-// It is base64 text because a test call carries it as base64 (S-8), and so that the repository and the packed
-// bundle hold only text files (S-31). Made once with ffmpeg:
+// The clip that the model check sends to each model: an MP4 of 1 second, 320 x 180, that shows the word PELICAN.
+// It is base64 text because the request carries it as base64. 3,411 bytes, sha256
+// 917bf56bf69eb4b317879e346bf3b285830ab4bf2f9c0a4fc5c8f130ec238170. Made with ffmpeg:
 //   ffmpeg -f lavfi -i color=white:s=320x180:r=10:d=1
 //     -vf "drawtext=fontfile=DejaVuSans-Bold.ttf:text=PELICAN:fontsize=56:fontcolor=black:x=(w-text_w)/2:y=(h-text_h)/2"
 //     -c:v libx264 -pix_fmt yuv420p clip.mp4

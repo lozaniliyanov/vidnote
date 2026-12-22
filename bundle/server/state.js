@@ -1,11 +1,11 @@
-// The state file: the model check's verdicts and the two orders. One closed schema, read and written whole.
+// The state file: the results of the model check and the two orders of models.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const VERDICTS = Object.freeze(["usable", "alias", "refused", "undecided"]);
 
-// The two names that answered our request on 19/12/2026 (AC-19).
+// The order until the first model check: two models that are known to take a video link.
 const FIRST_BEST = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 
 export function firstState() {
@@ -17,7 +17,7 @@ const KEYS = ["checked_at", "verdicts", "best", "plenty", "ranked"];
 const isTime = (v) => typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) && !Number.isNaN(Date.parse(v));
 const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-// Returns the fault as text, or null when the value is a state.
+// Gives the fault as text, or null when the value is a valid state.
 function fault(s) {
   if (!isPlain(s)) return "not an object";
   for (const k of Object.keys(s)) if (!KEYS.includes(k)) return `unknown key "${k}"`;
@@ -58,7 +58,7 @@ export function readState(path) {
   return parsed;
 }
 
-// A temporary file beside the target, then a rename: a reader sees the old file or the new one.
+// A temporary file, then a rename: a reader sees the old file or the new one, never a part.
 export function writeState(path, state) {
   const f = fault(state);
   if (f !== null) throw new Error(`a state to write to ${path} is not a state: ${f}`);

@@ -6,7 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerTools } from "../server/tools.js";
 import { Failure, Refusal } from "../server/failure.js";
 
-// A client and a server in one process; every handler records its calls and answers a fixed value.
+// A client and a server in one process, with handlers that record their calls and give a fixed answer.
 async function harness(overrides = {}) {
   const calls = [];
   const answer = {
@@ -27,7 +27,7 @@ async function harness(overrides = {}) {
   const client = new Client({ name: "t", version: "0.0.0" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
-  // Either shape of a refusal (a protocol error or an error result) comes back as { refused, text }.
+  // The SDK refuses with a protocol error or with an error result; both come back as { refused, text }.
   async function call(name, args) {
     try {
       const r = await client.callTool({ name, arguments: args });
@@ -46,7 +46,7 @@ const VALID = {
   read_note: { name: "a.md" },
 };
 
-test("absorb-addon-v1 AC-4: the server offers the four tools and no other", async () => {
+test("the server offers the four tools and no other", async () => {
   const h = await harness();
   const { tools } = await h.client.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), ["absorb", "look", "read_note", "search_notes"]);
@@ -57,13 +57,12 @@ test("absorb-addon-v1 AC-4: the server offers the four tools and no other", asyn
   assert.match(tools.find((t) => t.name === "absorb").description, /Gemini/);
   assert.match(tools.find((t) => t.name === "look").description, /Gemini/);
   assert.match(tools.find((t) => t.name === "look").description, /nothing is (kept|written)/i);
-  // absorb-addon-v1 AC-26, AC-27: both descriptions name the attempts of the result.
   assert.match(tools.find((t) => t.name === "absorb").description, /attempts.*model tried.*seconds/);
   assert.match(tools.find((t) => t.name === "look").description, /attempts/);
   await h.close();
 });
 
-test("absorb-addon-v1 AC-35: the schema takes again true and false and refuses another type naming again", async () => {
+test("again takes true or false, and another type is refused naming again", async () => {
   const h = await harness();
   for (const again of ["yes", 1, null]) {
     const r = await h.call("absorb", { source: "s", again });
@@ -77,7 +76,7 @@ test("absorb-addon-v1 AC-35: the schema takes again true and false and refuses a
   await h.close();
 });
 
-test("absorb-addon-v1 AC-26: the description of absorb names again and notice", async () => {
+test("the description of absorb names again and notice", async () => {
   const h = await harness();
   const { tools } = await h.client.listTools();
   const absorb = tools.find((t) => t.name === "absorb");
@@ -91,7 +90,7 @@ test("absorb-addon-v1 AC-26: the description of absorb names again and notice", 
   await h.close();
 });
 
-test("absorb-addon-v1 AC-4: each tool refuses an unknown argument, names it, and its handler is not called", async () => {
+test("each tool refuses an unknown argument, names it, and its handler is not called", async () => {
   const h = await harness();
   for (const name of Object.keys(VALID)) {
     const r = await h.call(name, { ...VALID[name], bogus_arg: 1 });
@@ -102,7 +101,7 @@ test("absorb-addon-v1 AC-4: each tool refuses an unknown argument, names it, and
   await h.close();
 });
 
-test("absorb-addon-v1 AC-4: each tool refuses a wrong type, a value out of its set and a non-whole number, and names the argument", async () => {
+test("each tool refuses a wrong type, a value out of its set and a non-whole number, and names the argument", async () => {
   const h = await harness();
   const rows = [
     ["absorb", { source: 5 }, "source"],
@@ -131,7 +130,7 @@ test("absorb-addon-v1 AC-4: each tool refuses a wrong type, a value out of its s
   await h.close();
 });
 
-test("absorb-addon-v1 S-15: a blank source, project, question or query is refused and names the argument", async () => {
+test("a blank source, project, question or query is refused and names the argument", async () => {
   const h = await harness();
   const rows = [
     ["absorb", { source: "  " }, "source"],
@@ -151,7 +150,7 @@ test("absorb-addon-v1 S-15: a blank source, project, question or query is refuse
   await h.close();
 });
 
-test("absorb-addon-v1 AC-4: a valid call reaches the handler with its arguments, the limit defaulted to 10, and project untrimmed", async () => {
+test("a valid call reaches the handler with its arguments, the limit defaulted to 10, and project untrimmed", async () => {
   const h = await harness();
   await h.call("search_notes", { query: "x" });
   await h.call("absorb", { source: "s", project: " p " });
@@ -160,7 +159,7 @@ test("absorb-addon-v1 AC-4: a valid call reaches the handler with its arguments,
   await h.close();
 });
 
-test("absorb-addon-v1 AC-4: a result is structuredContent and the same JSON as one text block", async () => {
+test("a result is structuredContent and the same JSON as one text block", async () => {
   const h = await harness();
   const r = await h.call("look", VALID.look);
   assert.equal(r.refused, false);
@@ -171,7 +170,7 @@ test("absorb-addon-v1 AC-4: a result is structuredContent and the same JSON as o
   await h.close();
 });
 
-test("absorb-addon-v1 AC-28: a Failure and a Refusal come back as an error result with the one text of failure.js", async () => {
+test("a Failure and a Refusal come back as an error result with the one text of failure.js", async () => {
   const h = await harness({
     absorb: async () => { throw new Failure({ step: "source", source: "https://example.org/x", detail: "not a YouTube link" }); },
     look: async () => { throw new Failure({ step: "key", detail: "the setting gemini_api_key is not set" }); },

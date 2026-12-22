@@ -58,7 +58,7 @@ async function withServer(fn) {
 
 const models = (fake) => fake.requestsFor("POST", PATH).map((r) => JSON.parse(r.body).model);
 
-test("absorb-addon-v1 AC-14: the order is the stored best, the stored plenty when the setting is on, and the wish of one call wins", () => {
+test("the order is the stored best, or plenty when the setting is on; the order given for one call wins", () => {
   const s = state({ best: ["a", "b"], plenty: ["b", "a"] });
   assert.deepEqual(orderFor(s, false, undefined), ["a", "b"]);
   assert.deepEqual(orderFor(s, true, undefined), ["b", "a"]);
@@ -68,8 +68,8 @@ test("absorb-addon-v1 AC-14: the order is the stored best, the stored plenty whe
   assert.throws(() => orderFor(s, "yes", undefined), /plentyFirst/);
 });
 
-test("absorb-addon-v1 AC-35: the order of again is the names of the best order above a name, the whole best order for a name outside it or no name; plenty_first changes nothing", () => {
-  // The plenty order is the reverse of best: an order that read plenty_first would show it.
+test("againOrder gives the best order above a model, or all of it for no model or one that is not in it", () => {
+  // The plenty order is the reverse of best, so a wrong use of it shows.
   const s = state({ best: ["a", "b", "c"], plenty: ["c", "b", "a"] });
   const rows = [
     ["the first name", "a", []],
@@ -79,13 +79,13 @@ test("absorb-addon-v1 AC-35: the order of again is the names of the best order a
     ["no name", undefined, ["a", "b", "c"]],
   ];
   for (const [what, name, want] of rows) assert.deepEqual(againOrder(s, name), want, what);
-  // The order is a copy: a call cannot change the stored order.
+  // The result is a copy: a change to it does not change the stored order.
   againOrder(s, "c").push("x");
   assert.deepEqual(s.best, ["a", "b", "c"]);
   assert.throws(() => againOrder(s, 5), /name/);
 });
 
-test("absorb-addon-v1 AC-17: a check runs when none succeeded and when the last is 24 hours old, not before", async () => {
+test("a check runs when none succeeded and when the last is 24 hours old, not before", async () => {
   const rows = [
     ["none succeeded", null, true],
     ["24 hours old", ago(DAY), true],
@@ -103,7 +103,7 @@ test("absorb-addon-v1 AC-17: a check runs when none succeeded and when the last 
   }
 });
 
-test("absorb-addon-v1 AC-17: only the testable names are tested", async () => {
+test("only stable models that can generate are tested", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", LIST, {
       body: {
@@ -122,7 +122,7 @@ test("absorb-addon-v1 AC-17: only the testable names are tested", async () => {
   });
 });
 
-test("absorb-addon-v1 AC-17: the names tested are those with no verdict, an undecided one, or a refused or alias one older than 30 days, in list order", async () => {
+test("a check tests new and undecided models, and refused or alias ones older than 30 days, in list order", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     writeState(path, state({
@@ -142,7 +142,7 @@ test("absorb-addon-v1 AC-17: the names tested are those with no verdict, an unde
   });
 });
 
-test("absorb-addon-v1 AC-17: a test call carries the clip inline and the check prompt, and ends at its limit", async () => {
+test("a test call carries the clip inline and the check prompt, and ends at its limit", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     fake.queue("GET", LIST, listOf(["m"]));
@@ -160,7 +160,7 @@ test("absorb-addon-v1 AC-17: a test call carries the clip inline and the check p
   });
 });
 
-test("absorb-addon-v1 AC-17: the clip is one fixed MP4 of 1 second, kept as plain base64 text", () => {
+test("the clip is one fixed MP4 of 1 second, kept as plain base64 text", () => {
   const clip = Buffer.from(MODEL_CHECK_CLIP_BASE64, "base64");
   assert.equal(clip.toString("base64"), MODEL_CHECK_CLIP_BASE64, "the text is plain base64, with no line break");
   assert.equal(clip.length, 3411);
@@ -168,7 +168,7 @@ test("absorb-addon-v1 AC-17: the clip is one fixed MP4 of 1 second, kept as plai
   assert.equal(createHash("sha256").update(clip).digest("hex"), "917bf56bf69eb4b317879e346bf3b285830ab4bf2f9c0a4fc5c8f130ec238170");
 });
 
-test("absorb-addon-v1 AC-17: the verdict of a test call, one row each", async () => {
+test("each kind of answer to a test call gives its verdict", async () => {
   const error = (status, code, message, headers = {}) => ({ status, headers, body: { error: { code, message } } });
   const rows = [
     ["the word and the same model", [word("m")], "usable"],
@@ -197,7 +197,7 @@ test("absorb-addon-v1 AC-17: the verdict of a test call, one row each", async ()
 
 const ORDER_PROMPT = readFileSync(new URL("../prompts/model-order.md", import.meta.url), "utf8");
 
-test("absorb-addon-v1 AC-18: a changed set of usable names asks once for the two orders through the stored best order; a good answer is stored ranked", async () => {
+test("when the usable models change, one call asks for both orders; a good answer is stored as ranked", async () => {
   for (const [what, text] of [
     ["plain JSON", '{"best": ["z", "x", "y"], "plenty": ["y", "z", "x"]}'],
     ["JSON in a fence", '```json\n{"best": ["z", "x", "y"], "plenty": ["y", "z", "x"]}\n```'],
@@ -220,7 +220,7 @@ test("absorb-addon-v1 AC-18: a changed set of usable names asks once for the two
   }
 });
 
-test("absorb-addon-v1 AC-18: an answer that is not taken leaves both orders in the sequence asked, and the next check asks again", async () => {
+test("an unusable order answer leaves both orders in the sequence asked, and the next check asks again", async () => {
   const rows = [
     ["a name missing in one list", '{"best": ["x", "y", "z"], "plenty": ["x", "y"]}'],
     ["a name twice", '{"best": ["x", "y", "y"], "plenty": ["x", "y", "z"]}'],
@@ -248,7 +248,7 @@ test("absorb-addon-v1 AC-18: an answer that is not taken leaves both orders in t
   }
 });
 
-test("absorb-addon-v1 AC-18: a ranked order whose set is the same is kept with no order call", async () => {
+test("a ranked order whose set is the same is kept with no order call", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     writeState(path, state({ best: ["y", "x"], plenty: ["x", "y"], ranked: true, verdicts: { x: usable(), y: usable() } }));
@@ -259,7 +259,7 @@ test("absorb-addon-v1 AC-18: a ranked order whose set is the same is kept with n
   });
 });
 
-test("absorb-addon-v1 AC-19: the first orders stand before any check", async () => {
+test("the first orders stand before any check", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", LIST, { status: 500, body: "" });
     const s = await ensureChecked(config(fake, statePath()));
@@ -268,7 +268,7 @@ test("absorb-addon-v1 AC-19: the first orders stand before any check", async () 
   });
 });
 
-test("absorb-addon-v1 AC-19: a name that is not usable leaves the orders, and one the list no longer has loses its verdict", async () => {
+test("a name that is not usable leaves the orders, and one the list no longer has loses its verdict", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     writeState(path, state({ best: ["x", "y", "w"], plenty: ["w", "y", "x"], ranked: true, verdicts: { x: usable(), w: usable() } }));
@@ -281,7 +281,7 @@ test("absorb-addon-v1 AC-19: a name that is not usable leaves the orders, and on
   });
 });
 
-test("absorb-addon-v1 AC-19: a listed name of the order whose test is undecided stays", async () => {
+test("a listed name of the order whose test is undecided stays", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     // v is undecided too but not in the order: it does not join.
@@ -296,7 +296,7 @@ test("absorb-addon-v1 AC-19: a listed name of the order whose test is undecided 
   });
 });
 
-test("absorb-addon-v1 AC-19: an order never becomes empty: with no usable name the last orders stay", async () => {
+test("an order never becomes empty: with no usable name the last orders stay", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     fake.queue("GET", LIST, listOf(["x", "y"]));
@@ -308,7 +308,7 @@ test("absorb-addon-v1 AC-19: an order never becomes empty: with no usable name t
   });
 });
 
-test("absorb-addon-v1 AC-19: a list that cannot be read changes no byte of the state file and gives the stored order", async () => {
+test("a list that cannot be read changes no byte of the state file and gives the stored order", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     const stored = state({ checked_at: ago(2 * DAY), best: ["x"], plenty: ["x"], ranked: true, verdicts: { x: usable() } });
@@ -327,7 +327,7 @@ test("absorb-addon-v1 AC-19: a list that cannot be read changes no byte of the s
   });
 });
 
-test("absorb-addon-v1 AC-19: a successful check writes checked_at, and a new process reads the same state", async () => {
+test("a successful check writes checked_at, and a new process reads the same state", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     fake.queue("GET", LIST, listOf(["m"]));
@@ -347,7 +347,7 @@ test("absorb-addon-v1 AC-19: a successful check writes checked_at, and a new pro
   });
 });
 
-test("absorb-addon-v1 S-21: two calls at once make one check", async () => {
+test("two calls at once make one check", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     fake.queue("GET", LIST, listOf(["m"]));
@@ -359,7 +359,7 @@ test("absorb-addon-v1 S-21: two calls at once make one check", async () => {
   });
 });
 
-test("absorb-addon-v1 S-22: a state file that cannot be read or written fails at step gemini and names the file", async (t) => {
+test("a state file that cannot be read or written fails at step gemini and names the file", async (t) => {
   await withServer(async (fake) => {
     const broken = statePath();
     mkdirSync(join(broken, ".."), { recursive: true });

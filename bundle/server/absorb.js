@@ -1,7 +1,5 @@
-// The tool absorb: a link or a file becomes a kept note, in the order of S-1: the key, the source and the rule of
-// `again`, the note already there (with `again`, the kept note to replace), the notes folder's early look, the
-// metadata, the upload, the model check and the attempts, the two checks, the write, and the delete of the upload in
-// every end.
+// The tool absorb: turns a link or a video file into a note in the notes folder. Every check that needs no network
+// comes before the first request, so no Gemini request is spent on a call that cannot succeed.
 import { lstat, readFile, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
@@ -10,7 +8,7 @@ import { readOembed, readWatchPage } from "./youtube.js";
 import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
 import { detail } from "./mask.js";
 
-// A note that is already kept: its name, its text, and the model of its header when it names one (S-27).
+// Reads a kept note. `model` is left out when the note's header names none.
 async function kept(folder, name, fail) {
   let text;
   try {
@@ -22,9 +20,9 @@ async function kept(folder, name, fail) {
   return model === undefined ? { note: name, text } : { note: name, text, model };
 }
 
-// AC-25: the note in place at a name taken during a link's call, returned only when it is a regular file (never a
-// symbolic link, which would read a file outside the folder) whose header names this link. Nothing of any other file
-// is read into the failure.
+// Another process can write a note under our name while the models work. That note is returned only when it is a
+// regular file whose header names this link: a symbolic link could point to a file outside the folder. The failure
+// shows no text of any other file.
 async function inPlace(folder, name, link, fail) {
   const notThis = () => fail(`the name ${name} in the notes folder ${folder} is taken by something that is not the note of this link`);
   let info;
@@ -39,7 +37,6 @@ async function inPlace(folder, name, link, fail) {
   return note;
 }
 
-// True when a file of that name is in the folder. A folder that is missing or is not a folder holds none.
 async function taken(path, fail, folder) {
   try {
     await stat(path);
@@ -50,8 +47,9 @@ async function taken(path, fail, folder) {
   }
 }
 
-// S-14: a path that is there and is not a folder fails before any request; a missing folder is made at the write.
-async function earlyLook(folder, fail) {
+// Runs before any request, so that no Gemini request is spent on a note that cannot be written. A missing folder is
+// fine: the write makes it.
+async function checkFolder(folder, fail) {
   let info;
   try {
     info = await stat(folder);
@@ -62,28 +60,27 @@ async function earlyLook(folder, fail) {
   if (!info.isDirectory()) throw fail(`the notes folder ${folder} is not a folder`);
 }
 
-// AC-35: `again` true works on a link only, and through the best order. Each refusal comes before any request (S-33:
-// after the source is read, before the look for a kept note).
-function checkAgain(again, parsed, wish, source, key) {
+// `again` works on a link only: a file's note is known by date and file name alone, so two videos named video.mp4
+// would replace each other. It asks only better models, which has a meaning in the best order only.
+function checkAgain(again, parsed, orderChoice, source, key) {
   if (again !== true) return;
   const refuse = (why) => new Failure({ step: "source", source, detail: detail(why, key) });
   if (parsed.kind !== "link") throw refuse("again works on a link only");
-  if (wish === "plenty") throw refuse("again goes through the best order: leave out model, or give best");
+  if (orderChoice === "plenty") throw refuse("again goes through the best order: leave out model, or give best");
 }
 
-export async function absorb(config, { source, project, model: wish, again = false }, notify) {
+export async function absorb(config, { source, project, model: orderChoice, again = false }, notify) {
   requireKey(config);
-  // S-13: one read of the clock gives the note's date and its absorbed date.
+  // The clock is read once, so the file name and the header give the same date also when midnight passes.
   const now = config.now();
   const parsed = readSource(source);
-  checkAgain(again, parsed, wish, source, config.key);
+  checkAgain(again, parsed, orderChoice, source, config.key);
   const fail = (why) => new Failure({ step: "write", source, detail: detail(why, config.key) });
   if (config.notesFolder === null) throw fail(config.notesFolderError);
   const folder = config.notesFolder;
   const name = noteName(parsed, now);
 
-  // AC-35: the kept note that a note written again replaces, the model of its header, which cuts the order, and its
-  // project.
+  // The kept note that `again` replaces. Only the models above its model in the best order are asked.
   let replaced = null;
   if (parsed.kind === "link") {
     let found;
@@ -96,17 +93,15 @@ export async function absorb(config, { source, project, model: wish, again = fal
       const note = await kept(folder, found, fail);
       replaced = { name: found, model: note.model, project: readHeader(note.text)?.project };
     } else if (found !== null) {
-      // AC-26: this call makes no request, so its list of attempts is empty.
       return { ...(await kept(folder, found, fail)), attempts: [] };
     }
   } else if (await taken(join(folder, name), fail, folder)) {
     throw new Failure({ step: "source", source, detail: detail(`the note ${name} is already in the notes folder ${folder}`, config.key) });
   }
-  // AC-35: a failure after the kept note is found says that the kept note stays.
   try {
-    await earlyLook(folder, fail);
+    await checkFolder(folder, fail);
 
-    // AC-35: a note written again by a call that gives no project keeps the project of the kept note.
+    // A note written again keeps its project when the call gives none.
     const fields = { absorbed: localDate(now), project: project ?? replaced?.project };
     if (parsed.kind === "link") {
       const { title, author } = await readOembed(config, parsed.link, source);
@@ -119,11 +114,11 @@ export async function absorb(config, { source, project, model: wish, again = fal
     const prompt = readPrompt("absorb.md");
     const run = async (item) => {
       const answer = await ask(config, {
-        wish, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, keepProviderText: true, notify,
+        orderChoice, again: again === true, upTo: replaced?.model, parts: [{ type: "text", text: prompt }, item], source, keepProviderText: true, notify,
       });
       const body = checkBody(answer.text, source);
       const text = noteText(header({ ...fields, model: answer.model }), body);
-      // AC-26: the notice goes with a link's note that this call wrote, never with a file's note or a note in place.
+      // The notice advises a call with `again`, which a file's note cannot have.
       const notice = parsed.kind === "link" && answer.notice !== null ? { notice: answer.notice } : {};
       const target = replaced === null ? name : replaced.name;
       let written;
@@ -134,8 +129,7 @@ export async function absorb(config, { source, project, model: wish, again = fal
         throw error;
       }
       if (written.status === "written") return { note: target, text, model: answer.model, attempts: answer.attempts, ...notice };
-      // AC-25: the name was taken during the call. A link's note in place is the note of the same video; it comes
-      // back with the attempts that this call made (S-32).
+      // The name was taken during the call. For a link, the note there is about the same video, so it is returned.
       if (parsed.kind === "link") return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: answer.attempts };
       throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
     };

@@ -1,10 +1,10 @@
-// Every request of the server. Node's own http and https, never fetch: fetch ends a request at 301 s, and an attempt
-// may take 600 s (plan, "The HTTP client"). The limit of each request is the caller's. No redirect is followed: a 3xx
-// is an answer like any other, so no request reaches an address that was not checked (AC-30).
+// Sends every request of the server. It uses node:http and not fetch, because fetch gives up after 300 s without an
+// answer, only the package undici can change that, and a model may take up to 600 s. No redirect is followed, so no
+// request reaches an address that was not checked.
 import http from "node:http";
 import https from "node:https";
 
-// An address that is not under one of the allowed bases; no connection was opened.
+// Raised before any connection is opened.
 export class AddressRefused extends Error {
   constructor(url) {
     super(`the address ${url} is not under an allowed base`);
@@ -12,7 +12,6 @@ export class AddressRefused extends Error {
   }
 }
 
-// The request did not end within its limit.
 export class RequestTimeout extends Error {
   constructor(limitMs) {
     super(`no answer within ${limitMs} ms`);
@@ -20,7 +19,6 @@ export class RequestTimeout extends Error {
   }
 }
 
-// The connection could not be made or was lost before the answer ended.
 export class ConnectionLost extends Error {
   constructor(message) {
     super(message);

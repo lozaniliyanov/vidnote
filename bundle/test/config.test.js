@@ -5,8 +5,7 @@ import { readConfig, ENV } from "../server/config.js";
 
 const HOME = "/home/ada";
 
-// absorb-addon-v1 S-12: the rows of "not set" for each setting
-test("absorb-addon-v1 S-12: a setting is not set when its variable is absent, blank or still a placeholder", () => {
+test("a setting is not set when its variable is absent, blank or still a placeholder", () => {
   const unset = [undefined, "", "   ", "${user_config.gemini_api_key}", "x${user_config.k}"];
   for (const value of unset) {
     const env = { [ENV.key]: value, [ENV.notesFolder]: value, [ENV.plentyFirst]: value };
@@ -19,26 +18,26 @@ test("absorb-addon-v1 S-12: a setting is not set when its variable is absent, bl
   assert.equal(readConfig({}, HOME).key, null);
 });
 
-test("absorb-addon-v1 S-12: a set key and a set absolute folder are read as given", () => {
+test("a set key and a set absolute folder are read as given", () => {
   const c = readConfig({ [ENV.key]: "AIzaSyExample", [ENV.notesFolder]: "/data/notes" }, HOME);
   assert.equal(c.key, "AIzaSyExample");
   assert.equal(c.notesFolder, "/data/notes");
 });
 
-test("absorb-addon-v1 S-12: a folder that starts with ${HOME} gets the home folder in its place", () => {
+test("a folder that starts with ${HOME} gets the home folder in its place", () => {
   const c = readConfig({ [ENV.notesFolder]: "${HOME}/my-notes" }, HOME);
   assert.equal(c.notesFolder, "/home/ada/my-notes");
   assert.equal(readConfig({ [ENV.notesFolder]: "${HOME}" }, HOME).notesFolder, "/home/ada");
 });
 
-test("absorb-addon-v1 S-12: a folder that is not absolute gives no folder and an error that names the setting", () => {
+test("a folder that is not absolute gives no folder and an error that names the setting", () => {
   const c = readConfig({ [ENV.notesFolder]: "notes/here" }, HOME);
   assert.equal(c.notesFolder, null);
   assert.match(c.notesFolderError, /notes_folder/);
   assert.match(c.notesFolderError, /notes\/here/);
 });
 
-test("absorb-addon-v1 S-12: plenty_first true and false are read, another value throws and names the setting", () => {
+test("plenty_first true and false are read, another value throws and names the setting", () => {
   assert.equal(readConfig({ [ENV.plentyFirst]: "true" }, HOME).plentyFirst, true);
   assert.equal(readConfig({ [ENV.plentyFirst]: "false" }, HOME).plentyFirst, false);
   for (const bad of ["yes", "1", "TRUE", "0"]) {
@@ -46,7 +45,7 @@ test("absorb-addon-v1 S-12: plenty_first true and false are read, another value 
   }
 });
 
-test("absorb-addon-v1 S-12: the two base URLs default, are read as given, and throw naming their variable when not http or https", () => {
+test("the two base URLs default, are read as given, and throw naming their variable when not http or https", () => {
   const d = readConfig({}, HOME);
   assert.equal(d.geminiBaseUrl, "https://generativelanguage.googleapis.com");
   assert.equal(d.youtubeBaseUrl, "https://www.youtube.com");
@@ -59,8 +58,7 @@ test("absorb-addon-v1 S-12: the two base URLs default, are read as given, and th
   }
 });
 
-// absorb-addon-v1 S-28: the limits are fields of the configuration
-test("absorb-addon-v1 S-28: the limits are fields of the configuration with the plan's values", () => {
+test("the limits are fields of the configuration, each with its default value", () => {
   const c = readConfig({}, HOME);
   assert.deepEqual(c.limits, {
     attemptMs: 600_000,

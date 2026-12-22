@@ -7,7 +7,7 @@ import { NAME } from "../server/config.js";
 const read = (rel) => JSON.parse(readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8"));
 const manifest = read("../manifest.json");
 
-test("absorb-addon-v1 AC-1: the manifest declares exactly the three settings with type, sensitive, required and default", () => {
+test("the manifest declares exactly the three settings with type, sensitive, required and default", () => {
   assert.deepEqual(Object.keys(manifest.user_config).sort(), ["gemini_api_key", "notes_folder", "plenty_first"]);
   const { gemini_api_key: key, notes_folder: folder, plenty_first: plenty } = manifest.user_config;
   assert.equal(key.type, "string");
@@ -26,7 +26,7 @@ test("absorb-addon-v1 AC-1: the manifest declares exactly the three settings wit
   }
 });
 
-test("absorb-addon-v1 AC-1: the manifest passes each setting to its variable", () => {
+test("the manifest passes each setting to its variable", () => {
   assert.deepEqual(manifest.server.mcp_config.env, {
     GEMINI_API_KEY: "${user_config.gemini_api_key}",
     VIDNOTE_NOTES_FOLDER: "${user_config.notes_folder}",
@@ -41,7 +41,7 @@ test("absorb-addon-v1 AC-1: the manifest passes each setting to its variable", (
   assert.deepEqual([...manifest.compatibility.platforms].sort(), ["darwin", "linux", "win32"]);
 });
 
-test("absorb-addon-v1 AC-2: no name holds claude, anthropic, official, plugin, mcp or test in any letter case", () => {
+test("no name holds claude, anthropic, official, plugin, mcp or test in any letter case", () => {
   const plugin = read("../../.claude-plugin/plugin.json");
   const market = read("../../.claude-plugin/marketplace.json");
   const names = {

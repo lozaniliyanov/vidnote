@@ -1,4 +1,5 @@
-// The entry: reads the settings, registers the tools, connects stdio. Only MCP messages go to stdout; the log is stderr.
+// The entry point: reads the settings, registers the tools and connects over stdio. Only MCP messages may go to
+// stdout, so the log goes to stderr.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { homedir } from "node:os";
@@ -12,7 +13,6 @@ import { look } from "./look.js";
 
 let key = null;
 
-// S-29: one line each, masked (S-25).
 function log(text) {
   process.stderr.write(`[${NAME} ${new Date().toISOString()}] ${mask(String(text), key).replace(/[\r\n]+/g, " ")}\n`);
 }
@@ -27,13 +27,13 @@ try {
 key = settings.key;
 const config = { ...settings, now: () => new Date(), log };
 
-// A notes folder that is not an absolute path refuses the tools that read it, naming the setting.
+// A bad notes folder does not stop the server: `look` works without one.
 function notesFolder() {
   if (config.notesFolder === null) throw new Refusal(config.notesFolderError);
   return config.notesFolder;
 }
 
-// AC-20, S-23: when the client gave a progress token, one message at the start of each attempt, naming the model.
+// MCP allows progress messages only to a client that sent a progress token.
 function progress(extra) {
   const token = extra?._meta?.progressToken;
   if (token === undefined) return () => {};

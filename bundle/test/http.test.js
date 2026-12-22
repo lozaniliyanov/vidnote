@@ -12,7 +12,7 @@ async function withServer(fn) {
   }
 }
 
-test("absorb-addon-v1 AC-30: a request under an allowed base gives the status, the headers and the text", async () => {
+test("a request under an allowed base gives the status, the headers and the text", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", "/v1beta/x", { status: 201, headers: { "x-one": "1" }, body: "made" });
     const r = await request(
@@ -27,8 +27,7 @@ test("absorb-addon-v1 AC-30: a request under an allowed base gives the status, t
   });
 });
 
-// Deciding code: the guard on a request's address. Each row is refused before any connection.
-test("absorb-addon-v1 AC-30: an address outside the allowed bases is refused before any connection", async () => {
+test("an address outside the allowed bases is refused before any connection", async () => {
   await withServer(async (fake) => {
     const port = new URL(fake.baseUrl).port;
     const base = `http://127.0.0.1:${port}/v1beta`;
@@ -51,13 +50,13 @@ test("absorb-addon-v1 AC-30: an address outside the allowed bases is refused bef
   });
 });
 
-test("absorb-addon-v1 AC-30: the base as the start of a longer host is refused", () => {
+test("the base as the start of a longer host is refused", () => {
   assert.equal(isAllowed("https://generativelanguage.googleapis.com.example.org/v1beta/models", ["https://generativelanguage.googleapis.com"]), false);
   assert.equal(isAllowed("https://www.youtube.com.example.org/watch?v=x", ["https://www.youtube.com"]), false);
   assert.equal(isAllowed("https://xwww.youtube.com/watch?v=x", ["https://www.youtube.com"]), false);
 });
 
-test("absorb-addon-v1 AC-30: an address under one of the bases passes, at the base's path or below it", () => {
+test("an address under one of the bases passes, at the base's path or below it", () => {
   const bases = ["https://generativelanguage.googleapis.com", "http://127.0.0.1:4010/api"];
   assert.equal(isAllowed("https://generativelanguage.googleapis.com/v1beta/interactions", bases), true);
   assert.equal(isAllowed("https://GenerativeLanguage.googleapis.com:443/v1beta/models?pageSize=1000", bases), true);
@@ -69,7 +68,7 @@ test("absorb-addon-v1 AC-30: an address under one of the bases passes, at the ba
   assert.equal(isAllowed("https://generativelanguage.googleapis.com/x", []), false);
 });
 
-test("absorb-addon-v1 AC-30: a redirect is not followed and comes back as an answer", async () => {
+test("a redirect is not followed and comes back as an answer", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/a", { status: 302, headers: { location: `${fake.baseUrl}/b` }, body: "" });
     fake.queue("GET", "/b", { body: "followed" });
@@ -79,7 +78,7 @@ test("absorb-addon-v1 AC-30: a redirect is not followed and comes back as an ans
   });
 });
 
-test("absorb-addon-v1 AC-20: a request that passes its limit ends with a typed timeout", async () => {
+test("a request that passes its limit ends with a typed timeout", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/slow", { delayMs: 1500, body: "late" });
     const t0 = Date.now();
@@ -88,7 +87,7 @@ test("absorb-addon-v1 AC-20: a request that passes its limit ends with a typed t
   });
 });
 
-test("absorb-addon-v1 AC-15: a lost connection ends with a typed connection failure", async () => {
+test("a lost connection ends with a typed connection failure", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/drop", { drop: true });
     await assert.rejects(request({ method: "GET", url: `${fake.baseUrl}/drop`, limitMs: 1000 }, [fake.baseUrl]), ConnectionLost);

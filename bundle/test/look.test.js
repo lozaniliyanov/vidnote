@@ -19,7 +19,7 @@ async function failed(promise) {
   assert.fail("the call did not fail");
 }
 
-test("absorb-addon-v1 AC-12: a look with a range carries the offsets as strings and no fps, and the question follows the prompt", async () => {
+test("a look with a range carries the offsets as strings and no fps, and the question follows the prompt", async () => {
   await flow(async (ctx) => {
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
     await look(ctx.config(), { source: LINK, question: QUESTION, from: 60, to: 120 }, noop);
@@ -28,12 +28,12 @@ test("absorb-addon-v1 AC-12: a look with a range carries the offsets as strings 
       { type: "text", text: `${LOOK_PROMPT}\n## Question\n\n${QUESTION}\n` },
       { type: "video", uri: LINK, processing: { type: "static", start_offset: "60s", end_offset: "120s" } },
     ]);
-    // S-6: a look makes no oEmbed request, and a range needs no length.
+    // look needs no title, and a range needs no length.
     assert.equal(ctx.youtube.requests.length, 0);
   });
 });
 
-test("absorb-addon-v1 AC-12: with no question the text is the prompt alone", async () => {
+test("with no question the text is the prompt alone", async () => {
   await flow(async (ctx) => {
     ctx.youtube.queue("GET", "/watch", { status: 404, body: "" });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
@@ -42,7 +42,7 @@ test("absorb-addon-v1 AC-12: with no question the text is the prompt alone", asy
   });
 });
 
-test("absorb-addon-v1 AC-12: a range on a file is refused at step source with no request", async () => {
+test("a range on a file is refused at step source with no request", async () => {
   await flow(async (ctx) => {
     const f = await failed(look(ctx.config(), { source: ctx.videoFile(), from: 1, to: 2 }, noop));
     assert.equal(f.step, "source");
@@ -51,7 +51,7 @@ test("absorb-addon-v1 AC-12: a range on a file is refused at step source with no
   });
 });
 
-test("absorb-addon-v1 AC-11: a look of a link with no range reads the watch page for the length, makes no oEmbed request, and a link of 600 s carries the fps object", async () => {
+test("a look with no range reads the length from the watch page only, and a link of 600 s carries fps", async () => {
   await flow(async (ctx) => {
     ctx.youtube.queue("GET", "/watch", { body: '<meta itemprop="duration" content="PT10M0S">' });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
@@ -61,7 +61,7 @@ test("absorb-addon-v1 AC-11: a look of a link with no range reads the watch page
   });
 });
 
-test("absorb-addon-v1 AC-13: a look whose answer counts no video token fails at step check and names the model", async () => {
+test("a look whose answer counts no video token fails at step check and names the model", async () => {
   await flow(async (ctx) => {
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION, { video: false }));
     const f = await failed(look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop));
@@ -70,7 +70,7 @@ test("absorb-addon-v1 AC-13: a look whose answer counts no video token fails at 
   });
 });
 
-test("absorb-addon-v1 AC-27: look returns the description, the model and the record of its one attempt, does not make the notes folder, and logs neither the question nor the description", async () => {
+test("look returns description, model and attempts, makes no notes folder, logs no question or description", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
@@ -86,7 +86,7 @@ test("absorb-addon-v1 AC-27: look returns the description, the model and the rec
   });
 });
 
-test("absorb-addon-v1 AC-27: a look that a later model answers returns the record of each attempt, with no text of the provider's answer", async () => {
+test("a look that a later model answers returns the record of each attempt, with no text of the provider's answer", async () => {
   const secret = "the provider says something private";
   await flow(async (ctx) => {
     ctx.gemini.queue("POST", INTERACTIONS, { status: 429, body: { error: { code: "too_many_requests", message: `${secret} per day` } } });
@@ -101,7 +101,7 @@ test("absorb-addon-v1 AC-27: a look that a later model answers returns the recor
   });
 });
 
-test("absorb-addon-v1 AC-27: a failed look names models and statuses only, with no text of the provider's answer", async () => {
+test("a failed look names models and statuses only, with no text of the provider's answer", async () => {
   const secret = "the provider says something private";
   await flow(async (ctx) => {
     ctx.gemini.queue("POST", INTERACTIONS, { status: 429, body: { error: { code: "too_many_requests", message: `${secret} per day` } } });

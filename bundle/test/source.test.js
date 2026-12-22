@@ -17,7 +17,6 @@ test.after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-// Throws a Failure at step source whose source is the text as given.
 function refused(fn, given, fault, naming = true) {
   assert.throws(fn, (e) => {
     assert.ok(e instanceof Failure, `a Failure, got ${e}`);
@@ -29,7 +28,7 @@ function refused(fn, given, fault, naming = true) {
   });
 }
 
-test("absorb-addon-v1 AC-6: each accepted form gives the canonical link", () => {
+test("each accepted form gives the canonical link", () => {
   const rows = [
     ["youtube.com watch", `https://youtube.com/watch?v=${ID}`],
     ["www.youtube.com watch", `https://www.youtube.com/watch?v=${ID}`],
@@ -50,7 +49,7 @@ test("absorb-addon-v1 AC-6: each accepted form gives the canonical link", () => 
   }
 });
 
-test("absorb-addon-v1 AC-6: each refused link is refused at step source and named", () => {
+test("each refused link is refused at step source and named", () => {
   const rows = [
     ["another host", `https://vimeo.com/watch?v=${ID}`],
     ["a host that ends with an allowed one", `https://youtube.com.example.org/watch?v=${ID}`],
@@ -93,13 +92,13 @@ test("absorb-addon-v1 AC-6: each refused link is refused at step source and name
   }
 });
 
-test("absorb-addon-v1 AC-6: a link of 11 characters passes at the edge of the id rule", () => {
+test("an id of 11 characters passes with every kind of character that it may hold", () => {
   assert.equal(parseSource("https://youtu.be/AAAAAAAAAAA").id, "AAAAAAAAAAA");
   assert.equal(parseSource("https://youtu.be/-_-_-_-_-_-").id, "-_-_-_-_-_-");
   assert.equal(parseSource("https://youtu.be/09azAZ09azA").id, "09azAZ09azA");
 });
 
-test("absorb-addon-v1 AC-7: a file source gives its path and the MIME type of its extension", () => {
+test("a file source gives its path and the MIME type of its extension", () => {
   assert.deepEqual(parseSource("/tmp/a.mp4"), { kind: "file", path: "/tmp/a.mp4", mime: "video/mp4" });
   assert.deepEqual(parseSource("/tmp/b.MOV"), { kind: "file", path: "/tmp/b.MOV", mime: "video/quicktime" });
   assert.deepEqual(parseSource("/tmp/c.WebM"), { kind: "file", path: "/tmp/c.WebM", mime: "video/webm" });
@@ -112,14 +111,14 @@ function file(name, content = "x") {
   return path;
 }
 
-test("absorb-addon-v1 AC-7: checkFile accepts .mp4, .MOV and .WebM and gives the MIME type", () => {
+test("checkFile accepts .mp4, .MOV and .WebM and gives the MIME type", () => {
   for (const [name, mime] of [["ok.mp4", "video/mp4"], ["OK.MOV", "video/quicktime"], ["ok.WebM", "video/webm"]]) {
     const path = file(name);
     assert.deepEqual(checkFile(path), { kind: "file", path, mime }, name);
   }
 });
 
-test("absorb-addon-v1 AC-7: each refused file is refused at step source and the fault is named", () => {
+test("each refused file is refused at step source and the fault is named", () => {
   mkdirSync(join(dir, "folder.mp4"));
   const real = file("real.mp4");
   if (CAN_SYMLINK) symlinkSync(real, join(dir, "link.mp4"));
@@ -140,12 +139,12 @@ test("absorb-addon-v1 AC-7: each refused file is refused at step source and the 
   for (const [name, path, fault] of rows) {
     refused(() => checkFile(path), path, fault);
   }
-  // parseSource refuses the faults that need no disk, the same way
+  // parseSource finds the faults that need no disk.
   refused(() => parseSource("videos/a.mp4"), "videos/a.mp4", /absolute/);
   refused(() => parseSource(join(dir, "other.mkv")), join(dir, "other.mkv"), /extension/);
 });
 
-test("absorb-addon-v1 AC-7: a file that exists and is not regular, a FIFO named x.mp4, is refused", { skip: NO_FIFO }, () => {
+test("a file that is not a regular file, such as a FIFO named x.mp4, is refused", { skip: NO_FIFO }, () => {
   const path = join(dir, "x.mp4");
   try {
     execFileSync("mkfifo", [path]);
@@ -155,7 +154,7 @@ test("absorb-addon-v1 AC-7: a file that exists and is not regular, a FIFO named 
   refused(() => checkFile(path), path, /is not a regular file/);
 });
 
-test("absorb-addon-v1 AC-7: a file that cannot be read is refused", { skip: NO_POSIX_MODES }, () => {
+test("a file that cannot be read is refused", { skip: NO_POSIX_MODES }, () => {
   assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from reading; run the suite as a normal user");
   const path = file("locked.mp4");
   chmodSync(path, 0o000);
@@ -167,14 +166,14 @@ const fingerprint = (path) => {
   return JSON.stringify({ size: s.size, mtimeMs: s.mtimeMs, ino: s.ino, text: readFileSync(path, "utf8") });
 };
 
-test("absorb-addon-v1 AC-7: checkFile leaves the file as it is", () => {
+test("checkFile leaves the file as it is", () => {
   const path = file("same.mp4", "bytes");
   const before = fingerprint(path);
   checkFile(path);
   assert.equal(fingerprint(path), before);
 });
 
-test("absorb-addon-v1 AC-12: checkRange rows", () => {
+test("a range has both ends in whole seconds, from below to, and works on a link only", () => {
   const src = "https://youtu.be/x";
   const rows = [
     ["neither on a link", "link", undefined, undefined, null, null],

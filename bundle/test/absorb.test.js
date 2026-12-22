@@ -37,7 +37,7 @@ async function failed(promise, tool = "absorb") {
 
 const listing = (folder) => (existsSync(folder) ? readdirSync(folder).sort() : null);
 
-test("absorb-addon-v1 AC-3: with no key, absorb and look fail at step key before anything else; the text names the setting, the key page and where the setting is changed", async () => {
+test("with no key, absorb and look fail at step key first; the text says how to get a key and where to set it", async () => {
   await flow(async (ctx) => {
     const config = ctx.config({ key: null });
     for (const [tool, call] of [
@@ -60,7 +60,7 @@ test("absorb-addon-v1 AC-3: with no key, absorb and look fail at step key before
   });
 });
 
-test("absorb-addon-v1 AC-3: over one failed and one good call, the key's value is in no result and no log line", async () => {
+test("over one failed and one good call, the key's value is in no result and no log line", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: { error: { code: "invalid_request", message: `bad key ${KEY} given` } } });
@@ -76,7 +76,7 @@ test("absorb-addon-v1 AC-3: over one failed and one good call, the key's value i
   });
 });
 
-test("absorb-addon-v1 AC-9: the title and the author come from oEmbed, the length and the date from the watch page", async () => {
+test("the title and the author come from oEmbed, the length and the date from the watch page", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
@@ -91,7 +91,7 @@ test("absorb-addon-v1 AC-9: the title and the author come from oEmbed, the lengt
   });
 });
 
-test("absorb-addon-v1 AC-9: an oEmbed answer with no title, a 404, a 401 or a broken body fails at step source naming the link, with no Gemini request", async () => {
+test("an oEmbed answer that gives no title fails at step source naming the link, with no Gemini request", async () => {
   const rows = [
     ["no title", { body: { author_name: "someone", title: "  " } }],
     ["404", { status: 404, body: "Not Found" }],
@@ -112,7 +112,7 @@ test("absorb-addon-v1 AC-9: an oEmbed answer with no title, a 404, a 401 or a br
   }
 });
 
-test("absorb-addon-v1 AC-9: a watch page without the tags, and one that answers 404, give a note with no length and no published", async () => {
+test("a watch page without the tags, and one that answers 404, give a note with no length and no published", async () => {
   for (const [what, watch] of [["no tags", { body: "<html><body>a page</body></html>" }], ["404", { status: 404, body: WATCH }]]) {
     await flow(async (ctx) => {
       ctx.queueLink({ watch });
@@ -126,7 +126,7 @@ test("absorb-addon-v1 AC-9: a watch page without the tags, and one that answers 
   }
 });
 
-test("absorb-addon-v1 AC-9: a file's title is its base name without the extension; author, length and date are unknown", async () => {
+test("a file's title is its base name without the extension; author, length and date are unknown", async () => {
   await flow(async (ctx) => {
     const path = ctx.videoFile();
     ctx.queueUpload();
@@ -138,7 +138,7 @@ test("absorb-addon-v1 AC-9: a file's title is its base name without the extensio
   });
 });
 
-test("absorb-addon-v1 AC-10: the absorb request holds prompts/absorb.md as its text, then the video", async () => {
+test("the absorb request holds prompts/absorb.md as its text, then the video", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
@@ -151,7 +151,7 @@ test("absorb-addon-v1 AC-10: the absorb request holds prompts/absorb.md as its t
   });
 });
 
-test("absorb-addon-v1 AC-11: a link of 600 s carries the fps object; of 599 s, of unknown length, and a file carry no processing", async () => {
+test("a link of 600 s carries the fps object; of 599 s, of unknown length, and a file carry no processing", async () => {
   const rows = [
     ["600 s", watchOf("PT10M"), { type: "video", uri: LINK, processing: { type: "static", fps: 0.25 } }],
     ["599 s", watchOf("PT9M59S"), { type: "video", uri: LINK }],
@@ -173,7 +173,7 @@ test("absorb-addon-v1 AC-11: a link of 600 s carries the fps object; of 599 s, o
   });
 });
 
-test("absorb-addon-v1 AC-13: an answer with no video token fails at step check, names the model and writes nothing; a video token in another *_tokens_by_modality list passes", async () => {
+test("an answer with no video token in any *_tokens_by_modality list fails at step check; nothing is written", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", BODY, { video: false }));
@@ -183,14 +183,14 @@ test("absorb-addon-v1 AC-13: an answer with no video token fails at step check, 
     assert.match(f.detail, /video/);
     assert.equal(listing(ctx.folder), null);
 
-    // S-19: a video entry of 0 tokens counts nothing.
+    // A video entry of 0 tokens does not count.
     ctx.queueLink();
     const zero = answer("gemini-a");
     zero.body.usage.input_tokens_by_modality = [{ modality: "video", tokens: 0 }];
     ctx.gemini.queue("POST", INTERACTIONS, zero);
     assert.equal((await failed(absorb(ctx.config(), { source: LINK }, noop))).step, "check");
 
-    // S-19: the only video entry sits under a key of usage that does not end `_tokens_by_modality`.
+    // The only video entry is under a key of usage that does not end `_tokens_by_modality`.
     ctx.queueLink();
     const wrongKey = answer("gemini-a", BODY, { video: false });
     wrongKey.body.usage.video_tokens_by_kind = [{ modality: "VIDEO", tokens: 7 }];
@@ -204,7 +204,7 @@ test("absorb-addon-v1 AC-13: an answer with no video token fails at step check, 
   });
 });
 
-test("absorb-addon-v1 AC-16 AC-28: a key that Google refuses fails absorb and look at step key, names gemini_api_key and holds no source", async () => {
+test("a key that Google refuses fails absorb and look at step key, names gemini_api_key and holds no source", async () => {
   const badKey = JSON.parse(readFileSync(new URL("./fixtures/gemini/gemini-400-badkey.json", import.meta.url), "utf8"));
   for (const tool of ["absorb", "look"]) {
     await flow(async (ctx) => {
@@ -223,7 +223,7 @@ test("absorb-addon-v1 AC-16 AC-28: a key that Google refuses fails absorb and lo
   }
 });
 
-test("absorb-addon-v1 AC-8: a file of more than one chunk is uploaded, waited for, sent by its URI, and its copy is deleted after the note; the local file is unchanged", async () => {
+test("a file is uploaded in chunks, waited for, sent by its URI, then deleted at Google; the local file stays", async () => {
   await flow(async (ctx) => {
     const path = ctx.videoFile();
     const before = statSync(path);
@@ -256,7 +256,7 @@ test("absorb-addon-v1 AC-8: a file of more than one chunk is uploaded, waited fo
   });
 });
 
-test("absorb-addon-v1 AC-8: the uploaded copy is deleted after a failed Gemini call too", async () => {
+test("the uploaded copy is deleted after a failed Gemini call too", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload();
     ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: { error: { code: "invalid_request", message: "no" } } });
@@ -266,7 +266,7 @@ test("absorb-addon-v1 AC-8: the uploaded copy is deleted after a failed Gemini c
   });
 });
 
-test("absorb-addon-v1 AC-8: a refused start, the state FAILED, a wait above the limit and an upload address outside the base fail at step upload", async () => {
+test("a refused start, the state FAILED, a wait above the limit and an upload address outside the base fail at step upload", async () => {
   const rows = [
     ["a refused start", (ctx) => ctx.gemini.queue("POST", UPLOAD, { status: 400, body: { error: { code: 400, message: "too large" } } }), false, /start answered 400.*too large/],
     ["the state FAILED", (ctx) => ctx.queueUpload({ state: "PROCESSING", polls: ["FAILED"] }), true, /files\/abc123 FAILED/],
@@ -289,7 +289,7 @@ test("absorb-addon-v1 AC-8: a refused start, the state FAILED, a wait above the 
   }
 });
 
-test("absorb-addon-v1 AC-8: a chunk that Google refuses, and a file name that is not files/<id>, fail at step upload; no delete goes out and no address is built from the name", async () => {
+test("a refused chunk and a file name that is not files/<id> fail at step upload, and no delete goes out", async () => {
   const start = (ctx) => ctx.gemini.queue("POST", UPLOAD, { headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` }, body: "" });
   const rows = [
     ["a refused chunk", (ctx) => {
@@ -311,7 +311,7 @@ test("absorb-addon-v1 AC-8: a chunk that Google refuses, and a file name that is
       assert.equal(f.step, "upload", what);
       assert.equal(f.source, path, what);
       assert.match(f.detail, why, what);
-      // No name is known, so nothing is deleted and no look goes to an address built from the name.
+      // With no valid name, no address may be built from it: neither to delete the file nor to read its state.
       assert.deepEqual(ctx.gemini.requests.map((r) => r.method), ctx.gemini.requests.map(() => "POST"), what);
       assert.ok(ctx.gemini.requests.every((r) => r.path === UPLOAD), what);
       assert.equal(ctx.gemini.requestsFor("POST", INTERACTIONS).length, 0, what);
@@ -320,7 +320,7 @@ test("absorb-addon-v1 AC-8: a chunk that Google refuses, and a file name that is
   }
 });
 
-test("absorb-addon-v1 AC-8: a failed delete is one log line and the note stands", async () => {
+test("a failed delete is one log line and the note stands", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload({ remove: { status: 500, body: "broken" } });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
@@ -333,7 +333,7 @@ test("absorb-addon-v1 AC-8: a failed delete is one log line and the note stands"
   });
 });
 
-test("absorb-addon-v1 AC-23: a body with a fault fails at step check and no file is written", async () => {
+test("a body with a fault fails at step check and no file is written", async () => {
   await flow(async (ctx) => {
     mkdirSync(ctx.folder);
     ctx.queueLink();
@@ -345,14 +345,13 @@ test("absorb-addon-v1 AC-23: a body with a fault fails at step check and no file
   });
 });
 
-test("absorb-addon-v1 AC-24: a link whose note is there returns it with no request at all", async () => {
+test("a link whose note is there returns it with no request at all", async () => {
   await flow(async (ctx) => {
     mkdirSync(ctx.folder);
     const text = `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-z"\n---\n\n${BODY}`;
     writeFileSync(join(ctx.folder, `2026-01-02-${ID}.md`), text);
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
     const r = await absorb(ctx.config(), { source: `https://m.youtube.com/watch?v=${ID}` }, noop);
-    // absorb-addon-v1 AC-26: a kept note returned with no request has an empty list of attempts.
     assert.deepEqual(r, { note: `2026-01-02-${ID}.md`, text, model: "gemini-z", attempts: [] });
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
   });
@@ -360,20 +359,19 @@ test("absorb-addon-v1 AC-24: a link whose note is there returns it with no reque
     mkdirSync(ctx.folder);
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
     const r = await absorb(ctx.config(), { source: LINK }, noop);
-    // S-27: a header that names no model gives no model.
+    // The header names no model, so the result has none.
     assert.deepEqual(r, { note: `2026-01-01-${ID}.md`, text: "no header\n", attempts: [] });
   });
   await flow(async (ctx) => {
     mkdirSync(ctx.folder);
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
-    // absorb-addon-v1 AC-35: again false is the call without it: the kept note comes back with no request.
     const r = await absorb(ctx.config(), { source: LINK, again: false }, noop);
     assert.deepEqual(r, { note: `2026-01-01-${ID}.md`, text: "no header\n", attempts: [] });
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
   });
 });
 
-test("absorb-addon-v1 AC-24: a file whose note name is taken is refused at step source naming the note, with no request", async () => {
+test("a file whose note name is taken is refused at step source naming the note, with no request", async () => {
   await flow(async (ctx) => {
     mkdirSync(ctx.folder);
     writeFileSync(join(ctx.folder, FILE_NOTE), "other\n");
@@ -386,7 +384,7 @@ test("absorb-addon-v1 AC-24: a file whose note name is taken is refused at step 
   });
 });
 
-test("absorb-addon-v1 AC-25: a name taken during the call: a link's call returns the note in place, a file's call fails at step write", async () => {
+test("a name taken during the call: a link's call returns the note in place, a file's call fails at step write", async () => {
   const inPlace = `---\ntitle: "There"\nlink: "${LINK}"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\n${BODY}`;
   const takeDuring = (ctx, name) => () => {
     mkdirSync(ctx.folder, { recursive: true });
@@ -397,7 +395,7 @@ test("absorb-addon-v1 AC-25: a name taken during the call: a link's call returns
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, takeDuring(ctx, NOTE));
     const r = await absorb(ctx.config(), { source: LINK }, noop);
-    // absorb-addon-v1 AC-26: the note in place comes back with the attempts that this call made (S-32).
+    // The note is another call's, but the attempts are those of this call.
     assert.deepEqual(r, { note: NOTE, text: inPlace, model: "gemini-q", attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }] });
     assert.deepEqual(listing(ctx.folder), [NOTE]);
   });
@@ -414,7 +412,7 @@ test("absorb-addon-v1 AC-25: a name taken during the call: a link's call returns
   });
 });
 
-test("absorb-addon-v1 AC-25: a name taken during the call by a symbolic link or by another video's note fails at step write and shows no text of it", async () => {
+test("a name taken during the call by a symbolic link or by another video's note fails at step write and shows no text of it", async () => {
   const SECRET = "SECRET-TEXT-OUTSIDE-THE-NOTES-FOLDER";
   const other = `---\ntitle: "Other"\nlink: "https://www.youtube.com/watch?v=f2fmtdltb_4"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\nOTHER-VIDEO-BODY\n`;
   const rows = [
@@ -445,7 +443,7 @@ test("absorb-addon-v1 AC-25: a name taken during the call by a symbolic link or 
   }
 });
 
-test("absorb-addon-v1 AC-25: after a failed step the notes folder holds no file of the call", async () => {
+test("after a failed step the notes folder holds no file of the call", async () => {
   const rows = [
     ["gemini", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: "" })],
     ["check", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "# Title\n"))],
@@ -463,16 +461,15 @@ test("absorb-addon-v1 AC-25: after a failed step the notes folder holds no file 
   }
 });
 
-test("absorb-addon-v1 AC-26: the result holds the note's name, its text, the model that answered after an earlier one failed, and the record of each attempt in the order made; project goes to the header as given", async () => {
+test("the result holds the note, the model that answered and each attempt; project goes to the header as given", async () => {
   const secret = "the provider says something private";
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: secret } } });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
     const r = await absorb(ctx.config(), { source: LINK, project: " my project " }, noop);
-    // AC-26 as changed 20/12/2026: the busy name above the answering one gives a notice as well.
     assert.deepEqual(Object.keys(r).sort(), ["attempts", "model", "note", "notice", "text"]);
-    // The clock of a flow stands still, so each attempt has 0 seconds; a record holds no text of the provider.
+    // The clock of the test stands still, so each attempt has 0 seconds.
     assert.deepEqual(r.attempts, [
       { model: "gemini-a", result: "busy", seconds: 0 },
       { model: "gemini-b", result: "answered", seconds: 0 },
@@ -488,7 +485,7 @@ test("absorb-addon-v1 AC-26: the result holds the note's name, its text, the mod
   });
 });
 
-test("absorb-addon-v1 AC-28: each failure names its source, its step and one line", async () => {
+test("each failure names its source, its step and one line", async () => {
   const bad = "https://example.org/watch?v=x";
   const rows = [
     ["source", (ctx) => ({ source: bad })],
@@ -509,7 +506,7 @@ test("absorb-addon-v1 AC-28: each failure names its source, its step and one lin
   }
 });
 
-test("absorb-addon-v1 AC-29: every model at its daily limit gives the message, and the notes folder is unchanged", async () => {
+test("every model at its daily limit gives the message, and the notes folder is unchanged", async () => {
   await flow(async (ctx) => {
     mkdirSync(ctx.folder);
     writeFileSync(join(ctx.folder, "2026-01-01-keep.md"), "kept\n");
@@ -524,7 +521,7 @@ test("absorb-addon-v1 AC-29: every model at its daily limit gives the message, a
   });
 });
 
-test("absorb-addon-v1 AC-17: a first call runs the model check, then its attempt, and the state file is written", async () => {
+test("a first call runs the model check, then its attempt, and the state file is written", async () => {
   await flow(
     async (ctx) => {
       ctx.queueLink();
@@ -546,7 +543,7 @@ test("absorb-addon-v1 AC-17: a first call runs the model check, then its attempt
   );
 });
 
-test("absorb-addon-v1 S-22: a state file that cannot be read fails absorb at step gemini and names the file", async () => {
+test("a state file that cannot be read fails absorb at step gemini and names the file", async () => {
   await flow(
     async (ctx) => {
       mkdirSync(join(ctx.statePath, ".."));
@@ -562,7 +559,7 @@ test("absorb-addon-v1 S-22: a state file that cannot be read fails absorb at ste
   );
 });
 
-test("absorb-addon-v1 AC-30: over an absorb of a link, an absorb of a file and a look, every request went to one of the two bases", async () => {
+test("absorb of a link, absorb of a file and look send requests only to the Gemini and YouTube base URLs", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
@@ -585,7 +582,7 @@ test("absorb-addon-v1 AC-30: over an absorb of a link, an absorb of a file and a
   });
 });
 
-test("absorb-addon-v1 S-14: a notes folder whose path is a file fails at step write before any request", async () => {
+test("a notes folder whose path is a file fails at step write before any request", async () => {
   await flow(async (ctx) => {
     writeFileSync(ctx.folder, "a file");
     const f = await failed(absorb(ctx.config(), { source: LINK }, noop));
@@ -595,7 +592,7 @@ test("absorb-addon-v1 S-14: a notes folder whose path is a file fails at step wr
   });
 });
 
-test("absorb-addon-v1 S-12: a notes folder setting that is not absolute fails absorb at step write before any request, naming the setting", async () => {
+test("a notes folder setting that is not absolute fails absorb at step write before any request, naming the setting", async () => {
   await flow(async (ctx) => {
     const config = ctx.config({ notesFolder: null, notesFolderError: 'the setting notes_folder must be an absolute path, got "rel"' });
     const f = await failed(absorb(config, { source: LINK }, noop));
@@ -605,7 +602,7 @@ test("absorb-addon-v1 S-12: a notes folder setting that is not absolute fails ab
   });
 });
 
-// AC-35: three names in the best order, the plenty order their reverse, so that an order that read plenty_first shows.
+// The plenty order is the reverse of best, so a call that wrongly takes the plenty order shows.
 const THREE = { state: freshState({ best: ["gemini-a", "gemini-b", "gemini-c"], plenty: ["gemini-c", "gemini-b", "gemini-a"] }) };
 const KEPT = `2026-01-02-${ID}.md`;
 const keptText = (model) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\n${model === undefined ? "" : `model: "${model}"\n`}---\n\nOLD BODY\n`;
@@ -615,7 +612,7 @@ const keep = (ctx, text) => {
   writeFileSync(join(ctx.folder, KEPT), text);
 };
 
-test("absorb-addon-v1 AC-35: again on a link whose note of another date is kept asks only the names above its model; the new note stands under the kept file name with a new header, and no second file", async () => {
+test("again asks only the models above the kept note's model and replaces that note under its own file name", async () => {
   await flow(async (ctx) => {
     keep(ctx, keptText("gemini-c"));
     ctx.queueLink();
@@ -634,7 +631,7 @@ test("absorb-addon-v1 AC-35: again on a link whose note of another date is kept 
   }, THREE);
 });
 
-test("absorb-addon-v1 AC-35: a note written again keeps the kept note's project when the call gives none, and a project of the call wins", async () => {
+test("a note written again keeps the kept note's project when the call gives none, and a project of the call wins", async () => {
   const keptWith = (project) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-b"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
   const rows = [
     ["a kept project and none in the call", "old", {}, "old"],
@@ -653,10 +650,10 @@ test("absorb-addon-v1 AC-35: a note written again keeps the kept note's project 
   }
 });
 
-test("absorb-addon-v1 AC-35: a failed again leaves the notes folder as it was, the kept note byte for byte", async () => {
+test("a failed again leaves the notes folder as it was, the kept note byte for byte", async () => {
   const before = keptText("gemini-c");
   const rows = [
-    ["every model above failed, the kept note's model and the names below it not asked", (ctx) => {
+    ["every better model failed", (ctx) => {
       ctx.gemini.queue("POST", INTERACTIONS, busy());
       ctx.gemini.queue("POST", INTERACTIONS, busy());
     }, "gemini", ["gemini-a", "gemini-b"]],
@@ -681,7 +678,7 @@ test("absorb-addon-v1 AC-35: a failed again leaves the notes folder as it was, t
   }
 });
 
-test("absorb-addon-v1 AC-35: again on a note by the first name of the best order fails at step gemini with no attempt, and the folder is as it was", async () => {
+test("again on a note by the best model fails at step gemini with no attempt and leaves the folder as it was", async () => {
   await flow(async (ctx) => {
     const before = keptText("gemini-a");
     keep(ctx, before);
@@ -696,7 +693,7 @@ test("absorb-addon-v1 AC-35: again on a note by the first name of the best order
   }, THREE);
 });
 
-test("absorb-addon-v1 AC-35: a kept note whose header cannot be read, names no model, or names one outside the best order gets the whole best order", async () => {
+test("again asks the whole best order when the kept note's model is unknown or not in that order", async () => {
   const rows = [
     ["a header that cannot be read", "no header\n"],
     ["a header with no model", keptText(undefined)],
@@ -718,7 +715,7 @@ test("absorb-addon-v1 AC-35: a kept note whose header cannot be read, names no m
   }
 });
 
-test("absorb-addon-v1 AC-35: again with no kept note writes a new note under today's name, through the whole best order with plenty_first on", async () => {
+test("again with no kept note writes a new note under today's name, through the whole best order with plenty_first on", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, busy());
@@ -732,7 +729,7 @@ test("absorb-addon-v1 AC-35: again with no kept note writes a new note under tod
   }, THREE);
 });
 
-test("absorb-addon-v1 AC-35: again with a file is refused at step source with no request and no upload", async () => {
+test("again with a file is refused at step source with no request and no upload", async () => {
   await flow(async (ctx) => {
     const path = ctx.videoFile();
     const f = await failed(absorb(ctx.config(), { source: path, again: true }, noop));
@@ -744,7 +741,7 @@ test("absorb-addon-v1 AC-35: again with a file is refused at step source with no
   });
 });
 
-test("absorb-addon-v1 AC-35: again with model plenty is refused at step source with no request; model best passes", async () => {
+test("again with model plenty is refused at step source with no request; model best passes", async () => {
   await flow(async (ctx) => {
     keep(ctx, keptText("gemini-b"));
     const f = await failed(absorb(ctx.config(), { source: LINK, again: true, model: "plenty" }, noop));
@@ -763,9 +760,8 @@ test("absorb-addon-v1 AC-35: again with model plenty is refused at step source w
   }, THREE);
 });
 
-// The reasons that give a notice, one row each: the test of noticeText in gemini.test.js. Here: the notice of a call,
-// read against the stored `best` order, and the calls that hold none.
-test("absorb-addon-v1 AC-26: the notice of a call names the busy names above the answering one in best, and only when this call wrote a link's note", async () => {
+// gemini.test.js tests which reasons give a notice.
+test("notice names the better models that were busy, and only when this call wrote a link's note", async () => {
   const LINE = "gemini-c wrote this note. Did not answer: gemini-a (busy), gemini-b (busy). To ask again later, call absorb with again: true.";
   const rows = [
     ["two busy names above", {}, [busy(), busy(), answer("gemini-c")], LINE],
@@ -790,7 +786,7 @@ test("absorb-addon-v1 AC-26: the notice of a call names the busy names above the
     assert.equal(r.note, FILE_NOTE);
     assert.equal("notice" in r, false, "a file");
   }, THREE);
-  // The note put in place during the call (AC-25) was not written by this call: no notice.
+  // Another process wrote the note during the call: no notice.
   await flow(async (ctx) => {
     const inPlace = `---\ntitle: "There"\nlink: "${LINK}"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\n${BODY}`;
     ctx.queueLink();

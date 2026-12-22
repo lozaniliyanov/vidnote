@@ -16,7 +16,7 @@ const good = () => ({
   ranked: true,
 });
 
-test("absorb-addon-v1 AC-19: a missing state file reads as the first state", () => {
+test("a missing state file gives the state of a first start", () => {
   const s = readState(join(dir, "none", "state.json"));
   assert.deepEqual(s, {
     checked_at: null,
@@ -28,7 +28,7 @@ test("absorb-addon-v1 AC-19: a missing state file reads as the first state", () 
   assert.notEqual(firstState(), firstState());
 });
 
-test("absorb-addon-v1 AC-19: a written state reads back equal, the folder is made and no temporary file stays", () => {
+test("a written state reads back equal, the folder is made and no temporary file stays", () => {
   const path = join(dir, "made", "sub", "state.json");
   writeState(path, good());
   assert.deepEqual(readState(path), good());
@@ -37,7 +37,7 @@ test("absorb-addon-v1 AC-19: a written state reads back equal, the folder is mad
   assert.deepEqual(readState(path), firstState());
 });
 
-test("absorb-addon-v1 AC-19: a file that is not the schema throws and names the file", () => {
+test("a file that does not match the schema throws and names the file", () => {
   const withKey = { ...good(), extra: 1 };
   const withVerdictKey = good();
   withVerdictKey.verdicts["gemini-3.8-flash"].why = "x";

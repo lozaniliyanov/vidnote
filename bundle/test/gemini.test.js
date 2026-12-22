@@ -14,7 +14,7 @@ const PARTS = [
 ];
 const PATH = "/v1beta/interactions";
 
-// A recorded body; a whole capture gives its status, headers and body.
+// Some fixtures hold a body only, others also the status and the headers.
 function fixture(name) {
   const json = JSON.parse(readFileSync(new URL(`./fixtures/gemini/${name}`, import.meta.url), "utf8"));
   return "recorded" in json ? { status: json.status, headers: json.headers, body: json.body } : { body: json };
@@ -45,12 +45,12 @@ function call(fake, order, { keepProviderText = true, limitMs = 1000, onAttempt 
   return callModels(config(fake, logs), { order, parts: PARTS, limitMs, keepProviderText, onAttempt });
 }
 
-test("absorb-addon-v1 AC-15: the attempt kinds are a closed set of seven", () => {
+test("the attempt kinds are a closed set of seven", () => {
   assert.deepEqual([...KINDS], ["limit", "busy", "gone", "not_free", "timeout", "item", "recitation"]);
   assert.ok(Object.isFrozen(KINDS));
 });
 
-test("absorb-addon-v1 AC-15: a completed answer gives its text, the answering model and the usage; the request carries the key in its header only, the parts in order and thinking_level high", async () => {
+test("a completed answer gives its text, model and usage; the request carries the key in its header only", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", PATH, fixture("gemini-200.json"));
     const r = await call(fake, ["gemini-a"]);
@@ -68,13 +68,13 @@ test("absorb-addon-v1 AC-15: a completed answer gives its text, the answering mo
     assert.match(req.headers["content-type"], /application\/json/);
     const body = JSON.parse(req.body);
     assert.deepEqual(body, { model: "gemini-a", input: PARTS, generation_config: { thinking_level: "high" } });
-    // AC-30: no safety setting in any request body.
+    // The server never changes Google's safety settings.
     assert.doesNotMatch(req.body, /safety/i);
     assert.ok(!JSON.stringify(req.query).includes(KEY));
   });
 });
 
-test("absorb-addon-v1 AC-15: the next model is taken after each failure that moves on", async () => {
+test("the next model is taken after each failure that moves on", async () => {
   const incomplete = (code) => ({ body: { status: "failed", model: "gemini-a", errors: [{ code, message: "it stopped" }] } });
   const rows = [
     ["503", fixture("gemini-503-busy.json"), "busy"],
@@ -86,9 +86,9 @@ test("absorb-addon-v1 AC-15: the next model is taken after each failure that mov
     ["429", { status: 429, ...fixture("gemini-429-rate-limit.json") }, "limit"],
     ["400 recitation: Google blocked this model's answer", { status: 400, ...fixture("gemini-400-recitation.json") }, "recitation"],
     ["a passed limit", { delayMs: 800, body: answer("gemini-a") }, "timeout"],
-    ["a 200 with no text (S-4)", { body: { ...answer("gemini-a", "  ") } }, "item"],
-    ["a 200 that is not JSON (S-4)", { body: "<html>" }, "item"],
-    ["a 200 not completed with no code (S-4)", { body: { status: "incomplete", model: "gemini-a" } }, "item"],
+    ["a 200 with no text", { body: { ...answer("gemini-a", "  ") } }, "item"],
+    ["a 200 that is not JSON", { body: "<html>" }, "item"],
+    ["a 200 not completed with no code", { body: { status: "incomplete", model: "gemini-a" } }, "item"],
     ["a 200 not completed, service_unavailable", incomplete("service_unavailable"), "busy"],
     ["a 200 not completed, not_found", incomplete("not_found"), "gone"],
     ["a 200 not completed, too_many_requests", incomplete("too_many_requests"), "limit"],
@@ -109,7 +109,7 @@ test("absorb-addon-v1 AC-15: the next model is taken after each failure that mov
   }
 });
 
-test("absorb-addon-v1 AC-15: a 200 not completed is read by its code as that code's status", async () => {
+test("a 200 that did not complete is read by its error code, like the matching HTTP status", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", PATH, { headers: { "retry-after": "30" }, body: { status: "failed", error: { code: "service_unavailable", message: "busy" } } });
     fake.queue("POST", PATH, { body: { status: "failed", errors: [{ code: "quota_exceeded", message: "spent" }] } });
@@ -122,7 +122,7 @@ test("absorb-addon-v1 AC-15: a 200 not completed is read by its code as that cod
   });
 });
 
-test("absorb-addon-v1 AC-15: the call ends with no other model after a 400, another status, or a 403 whose key check answers 200", async () => {
+test("the call ends with no other model after a 400, another status, or a 403 whose key check answers 200", async () => {
   const rows = [
     ["400", { status: 400, ...fixture("gemini-400.json") }, null, /gemini-a: 400 invalid_request: Unknown parameter 'zzz'/],
     ["418", { status: 418, body: "teapot" }, null, /gemini-a: 418/],
@@ -147,7 +147,7 @@ test("absorb-addon-v1 AC-15: the call ends with no other model after a 400, anot
   }
 });
 
-test("absorb-addon-v1 AC-15: a call that an attempt ends names the attempts before it, each with its reason; an ending first attempt adds nothing", async () => {
+test("an attempt that ends the call names the failed attempts before it, each with its reason", async () => {
   const daily = { status: 429, ...fixture("gemini-429-daily.json") };
   const busy = { status: 503, body: error("service_unavailable", "x") };
   const badRequest = { status: 400, ...fixture("gemini-400.json") };
@@ -177,7 +177,7 @@ test("absorb-addon-v1 AC-15: a call that an attempt ends names the attempts befo
   }
 });
 
-test("absorb-addon-v1 AC-15: the 429 rows: not_free first, the daily limit at the next midnight Pacific, any other at Retry-After or one minute on", async () => {
+test("a 429 is not_free, a daily limit until midnight Pacific, or a limit until Retry-After or for a minute", async () => {
   const rows = [
     ["limit: 0 on Free Tier, read before per day", error("too_many_requests", "Quota exceeded (limit: 0 requests per day on Free Tier)"), { "retry-after": "5" }, "not_free", null],
     ["limit: 0 without Free Tier is a limit", error("too_many_requests", "limit: 0 requests per minute"), { "retry-after": "5" }, "limit", new Date(NOW.getTime() + 5_000)],
@@ -200,7 +200,7 @@ test("absorb-addon-v1 AC-15: the 429 rows: not_free first, the daily limit at th
   }
 });
 
-test("absorb-addon-v1 AC-15: the next midnight Pacific holds on both sides of a daylight-saving change", () => {
+test("the next midnight Pacific holds on both sides of a daylight-saving change", () => {
   const rows = [
     ["before the spring change, PST", "2026-03-08T07:30:00Z", "2026-03-08T08:00:00Z"],
     ["after the spring change, PDT", "2026-03-08T12:00:00Z", "2026-03-09T07:00:00Z"],
@@ -214,7 +214,7 @@ test("absorb-addon-v1 AC-15: the next midnight Pacific holds on both sides of a 
   }
 });
 
-test("absorb-addon-v1 AC-16: a refused key whose key check is refused too ends the call at step key, naming the setting, with no other model", async () => {
+test("a refused key whose key check is refused too ends the call at step key, naming the setting, with no other model", async () => {
   const badKey = fixture("gemini-400-badkey.json").body;
   const rows = [
     ["401", { status: 401, body: error("authentication", "no") }, { status: 401, body: error("authentication", "no") }],
@@ -235,7 +235,7 @@ test("absorb-addon-v1 AC-16: a refused key whose key check is refused too ends t
   }
 });
 
-test("absorb-addon-v1 AC-20: an attempt ends at its limit and the next model is taken; onAttempt is called once per attempt with the model", async () => {
+test("an attempt ends at its limit and the next model is taken; onAttempt is called once per attempt with the model", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", PATH, { delayMs: 1500, body: answer("gemini-a") });
     fake.queue("POST", PATH, { status: 503, body: error("service_unavailable", "x") });
@@ -254,7 +254,7 @@ test("absorb-addon-v1 AC-20: an attempt ends at its limit and the next model is 
   });
 });
 
-test("absorb-addon-v1 AC-20: each failed attempt has its whole seconds, and the records of a call that answered are its failed attempts and the answering one, in the order made, each with the name asked", async () => {
+test("attemptRecords gives each attempt in the order made: the model asked, the result, the whole seconds", async () => {
   await withServer(async (fake) => {
     // The clock moves only while a request is with the fake server, so each attempt has a known length.
     let clock = NOW.getTime();
@@ -264,7 +264,7 @@ test("absorb-addon-v1 AC-20: each failed attempt has its whole seconds, and the 
     };
     fake.queue("POST", PATH, after(4_400, { status: 503, body: error("service_unavailable", "x") }));
     fake.queue("POST", PATH, after(12_600, { status: 429, body: error("too_many_requests", "100 per day") }));
-    // Google's answer names another model than the name asked: the record holds the name asked.
+    // Google's answer names another model than the one asked. The record holds the one asked.
     fake.queue("POST", PATH, after(131_000, { body: answer("gemini-c-001") }));
     const r = await callModels(
       { ...config(fake), now: () => new Date(clock) },
@@ -281,7 +281,7 @@ test("absorb-addon-v1 AC-20: each failed attempt has its whole seconds, and the 
   });
 });
 
-test("absorb-addon-v1 AC-27: with the provider's text left out, a failed attempt is its model and status only", async () => {
+test("without keepProviderText, a failed attempt gives its model and status only", async () => {
   await withServer(async (fake) => {
     const logs = [];
     fake.queue("POST", PATH, { status: 429, body: error("too_many_requests", "secret words per day") });
@@ -296,7 +296,6 @@ test("absorb-addon-v1 AC-27: with the provider's text left out, a failed attempt
       ["c", "connection failed", ""],
       ["d", "400 invalid_request", ""],
     ]);
-    // AC-15: the attempts before the ending one are named in the add-on's own words, with no text of the provider.
     assert.equal(r.detail, "d: 400 invalid_request. Tried before it: a: the daily count is spent; b: busy; c: busy.");
     for (const line of [r.detail, ...logs]) assert.doesNotMatch(line, /secret/);
     assert.equal(logs.length, 4);
@@ -304,7 +303,7 @@ test("absorb-addon-v1 AC-27: with the provider's text left out, a failed attempt
   });
 });
 
-test("absorb-addon-v1 AC-3: a provider's message that holds the key comes back masked", async () => {
+test("a provider's message that holds the key comes back masked", async () => {
   await withServer(async (fake) => {
     const logs = [];
     fake.queue("POST", PATH, { status: 429, body: error("too_many_requests", `key ${KEY} per day`) });
@@ -316,7 +315,7 @@ test("absorb-addon-v1 AC-3: a provider's message that holds the key comes back m
   });
 });
 
-test("absorb-addon-v1 AC-29: when every model failed, the end names each model with its reason and the earliest time", async () => {
+test("when every model failed, the detail names each model with its reason and the earliest time to retry", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", PATH, { status: 429, ...fixture("gemini-429-daily.json") });
     fake.queue("POST", PATH, { status: 503, headers: { "retry-after": "30" }, body: error("service_unavailable", "x") });
@@ -331,7 +330,7 @@ test("absorb-addon-v1 AC-29: when every model failed, the end names each model w
 
 const attempt = (model, kind, extra = {}) => ({ model, kind, daily: false, status: "x", reset: null, retryAfter: null, text: "", ...extra });
 
-test("absorb-addon-v1 AC-29: each reason's words, one row each", () => {
+test("each kind of failure has its own words in the failure text", () => {
   const rows = [
     [attempt("m", "busy"), "m: busy"],
     [attempt("m", "limit", { daily: true, reset: MIDNIGHT }), "m: the daily count is spent"],
@@ -350,7 +349,7 @@ test("absorb-addon-v1 AC-29: each reason's words, one row each", () => {
   assert.throws(() => failureText([], true), /attempts/);
 });
 
-test("absorb-addon-v1 AC-20: a failed attempt's record holds the very words that AC-29's message gives its reason, one row per reason", () => {
+test("a failed attempt's record gives its reason in the same words as the failure text", () => {
   const rows = [
     attempt("m", "busy"),
     attempt("m", "limit", { daily: true, reset: MIDNIGHT }),
@@ -374,10 +373,10 @@ test("absorb-addon-v1 AC-20: a failed attempt's record holds the very words that
   assert.throws(() => attemptRecords({ ok: false, attempts: [{ ...attempt("m", "other"), seconds: 2 }] }), /kind/);
 });
 
-test("absorb-addon-v1 AC-26: the notice names, in the order tried, the failed names that stand above the answering name asked in best and may answer a later call; any other call gives none", () => {
+test("the notice names the better models that failed and may answer later, in the order tried; else it is null", () => {
   const BEST = ["gemini-a", "gemini-b", "gemini-c"];
   const line = (model, names) => `${model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`;
-  // A call that answered: the name asked, the failed attempts before it, and the name in Google's answer.
+  // `asked` is the model asked, `model` the name in Google's answer.
   const answered = (asked, attempts, model = asked) => ({ ok: true, text: "Ok.", model, usage: {}, asked, seconds: 1, attempts });
   const rows = [
     ["two busy names above", answered("gemini-c", [attempt("gemini-a", "busy"), attempt("gemini-b", "busy")]),
@@ -394,7 +393,7 @@ test("absorb-addon-v1 AC-26: the notice names, in the order tried, the failed na
     ["failed names below the answering one", answered("gemini-a", [attempt("gemini-c", "busy"), attempt("gemini-b", "busy")]), null],
     ["a failed name below and one above", answered("gemini-b", [attempt("gemini-c", "busy"), attempt("gemini-a", "busy")]),
       line("gemini-b", "gemini-a (busy)")],
-    // S-33: the names compared are the names asked; the line gives the name in Google's answer.
+    // The place in the order is that of the model asked; the text gives the name in Google's answer.
     ["an answer under another name than the name asked", answered("gemini-c", [attempt("gemini-a", "busy")], "gemini-c-001"),
       line("gemini-c-001", "gemini-a (busy)")],
     ["an answering name that best does not hold", answered("gemini-x", [attempt("gemini-a", "busy")]), null],
@@ -406,7 +405,7 @@ test("absorb-addon-v1 AC-26: the notice names, in the order tried, the failed na
   assert.throws(() => noticeText(answered("gemini-a", []), "gemini-a"), /best/);
 });
 
-test("absorb-addon-v1 AC-29: the time is the earliest of a limit's reset and a busy answer's Retry-After, in local time", () => {
+test("the time to retry is the earliest of a limit's reset and a busy answer's Retry-After, in local time", () => {
   const early = new Date("2026-12-20T10:00:30.000Z");
   const late = new Date("2026-12-20T10:05:00.000Z");
   const rows = [
@@ -418,17 +417,16 @@ test("absorb-addon-v1 AC-29: the time is the earliest of a limit's reset and a b
     const text = failureText(attempts, true);
     assert.ok(text.endsWith(`Try again after ${localTime(time)} local time.`), `${what}: ${text}`);
   }
-  // The helper writes the machine's local time of the instant.
   const d = new Date(2026, 0, 2, 3, 4, 59);
   assert.equal(localTime(d), "2026-01-02 03:04");
 });
 
-test("absorb-addon-v1 AC-29: with no time given the text says so", () => {
+test("when Google gave no time to retry, the failure text says so", () => {
   const text = failureText([attempt("a", "busy"), attempt("b", "gone")], true);
   assert.match(text, /Google gave no time to try again\.$/);
 });
 
-test("absorb-addon-v1 AC-29: Google's message stands in a limit's kept line and not in a left-out one", () => {
+test("Google's message is shown only for a limit, and only with keepProviderText", () => {
   const a = [attempt("a", "limit", { daily: true, reset: MIDNIGHT, text: "limit: 20 requests per day on Free Tier" }), attempt("b", "busy", { text: "high demand" })];
   const kept = failureText(a, true);
   assert.match(kept, /a: the daily count is spent \(Google: limit: 20 requests per day on Free Tier\)/);
@@ -438,7 +436,7 @@ test("absorb-addon-v1 AC-29: Google's message stands in a limit's kept line and 
   assert.match(left, /a: the daily count is spent;/);
 });
 
-test("absorb-addon-v1 P3.3 AC-4: the models list is read page by page, each name without its prefix", async () => {
+test("the models list is read page by page, each name without its prefix", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/v1beta/models", { body: { models: [{ name: "models/a", supportedGenerationMethods: ["generateContent"] }], nextPageToken: "p2" } });
     fake.queue("GET", "/v1beta/models", { body: { models: [{ name: "models/b" }] } });
@@ -457,7 +455,7 @@ test("absorb-addon-v1 P3.3 AC-4: the models list is read page by page, each name
   });
 });
 
-test("absorb-addon-v1 P3.3 AC-4: a page token seen twice, an empty list, any answer but 200 and a lost connection each fail the list", async () => {
+test("a page token seen twice, an empty list, any answer but 200 and a lost connection each fail the list", async () => {
   const page = (token) => ({ body: { models: [{ name: "models/a" }], nextPageToken: token } });
   const rows = [
     ["a page token seen twice", [page("t"), page("t")], /page token t twice/],

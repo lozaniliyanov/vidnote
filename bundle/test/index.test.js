@@ -13,7 +13,7 @@ const home = mkdtempSync(join(tmpdir(), "vidnote-index-"));
 test.after(() => rmSync(home, { recursive: true, force: true }));
 const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home };
 
-test("absorb-addon-v1 AC-4: the started server speaks MCP on stdout, offers the four tools, and absorb with no key fails at step key", async () => {
+test("the started server speaks MCP on stdout, offers the four tools, and absorb with no key fails at step key", async () => {
   const transport = new StdioClientTransport({ command: process.execPath, args: [entry], env, stderr: "pipe" });
   const client = new Client({ name: "t", version: "0.0.0" });
   await client.connect(transport);
@@ -28,7 +28,7 @@ test("absorb-addon-v1 AC-4: the started server speaks MCP on stdout, offers the 
   }
 });
 
-test("absorb-addon-v1 S-12: a plenty_first that is not true or false ends the server with one stderr line naming it and exit 1", () => {
+test("a plenty_first that is not true or false ends the server with one stderr line naming it and exit 1", () => {
   const r = spawnSync(process.execPath, [entry], { env: { ...env, VIDNOTE_PLENTY_FIRST: "yes" }, encoding: "utf8", timeout: 10_000 });
   assert.equal(r.status, 1);
   assert.equal(r.stdout, "");

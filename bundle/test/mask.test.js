@@ -5,7 +5,7 @@ import { mask, detail } from "../server/mask.js";
 const KEY = "sekret-value-123";
 const cp = (text) => [...text].length;
 
-test("absorb-addon-v1 AC-3: mask hides the key's value at the start, at the end and twice, and every AIza text", () => {
+test("mask hides the key's value at the start, at the end and twice, and every AIza text", () => {
   const rows = [
     ["at the start", `${KEY} is the key`, "*** is the key", KEY],
     ["at the end", `the key is ${KEY}`, "the key is ***", KEY],
@@ -23,12 +23,12 @@ test("absorb-addon-v1 AC-3: mask hides the key's value at the start, at the end 
   for (const [name, text, want, key] of rows) assert.equal(mask(text, key), want, name);
 });
 
-test("absorb-addon-v1 AC-3: mask refuses a text that is not a string", () => {
+test("mask refuses a text that is not a string", () => {
   assert.throws(() => mask(undefined, KEY), /text/);
   assert.throws(() => detail(5, KEY), /text/);
 });
 
-test("absorb-addon-v1 AC-3: a detail is one line and holds no NUL character", () => {
+test("a detail is one line and holds no NUL character", () => {
   const rows = [
     ["LF", "a\nb", "a b"],
     ["CRLF is one space", "a\r\nb", "a b"],
@@ -43,7 +43,7 @@ test("absorb-addon-v1 AC-3: a detail is one line and holds no NUL character", ()
   for (const [name, text, want] of rows) assert.equal(detail(text, KEY), want, name);
 });
 
-test("absorb-addon-v1 AC-3: a detail keeps 200 code points and drops the 201st", () => {
+test("a detail keeps 200 code points and drops the 201st", () => {
   const astral = "\u{10400}";
   const rows = [
     ["199", "a".repeat(199), "a".repeat(199)],
@@ -59,7 +59,7 @@ test("absorb-addon-v1 AC-3: a detail keeps 200 code points and drops the 201st",
   assert.equal(cp(detail(astral.repeat(300), KEY)), 200);
 });
 
-test("absorb-addon-v1 AC-3: a cut never ends inside a masked key", () => {
+test("a cut never ends inside a masked key", () => {
   const x = (n) => "x".repeat(n);
   const rows = [
     // [name, text, want]
@@ -79,7 +79,7 @@ test("absorb-addon-v1 AC-3: a cut never ends inside a masked key", () => {
   }
 });
 
-test("absorb-addon-v1 AC-3: a text that holds neither the key nor an AIza text comes back as it was", () => {
+test("a text that holds neither the key nor an AIza text comes back as it was", () => {
   assert.equal(detail("plain text", KEY), "plain text");
   assert.equal(detail("plain text", undefined), "plain text");
 });

@@ -11,8 +11,8 @@ async function withServer(fn) {
   }
 }
 
-// absorb-addon-v1 T1-12: the fake server's own behaviours (a double with its own tests)
-test("absorb-addon-v1 T1-12: the fake server listens on 127.0.0.1 only, at a free port", async () => {
+// The other tests rely on the fake server, so it has tests of its own.
+test("the fake server listens on 127.0.0.1 only, at a free port", async () => {
   await withServer(async (fake) => {
     assert.match(fake.baseUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
     const other = await startFakeServer();
@@ -21,7 +21,7 @@ test("absorb-addon-v1 T1-12: the fake server listens on 127.0.0.1 only, at a fre
   });
 });
 
-test("absorb-addon-v1 T1-12: queued answers come back in order per method and path, with status, headers and body", async () => {
+test("queued answers come back in order per method and path, with status, headers and body", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/a", { status: 201, headers: { "x-one": "1" }, body: "first" });
     fake.queue("GET", "/a", { body: { n: 2 } });
@@ -40,7 +40,7 @@ test("absorb-addon-v1 T1-12: queued answers come back in order per method and pa
   });
 });
 
-test("absorb-addon-v1 T1-12: a request with no queued answer gets 500 with a body that says so", async () => {
+test("a request with no queued answer gets 500 with a body that says so", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/a", { body: "x" });
     await fetch(fake.baseUrl + "/a");
@@ -52,7 +52,7 @@ test("absorb-addon-v1 T1-12: a request with no queued answer gets 500 with a bod
   });
 });
 
-test("absorb-addon-v1 T1-12: the requests it got are listed with method, path, query, headers and body, unqueued ones too", async () => {
+test("the requests it got are listed with method, path, query, headers and body, unqueued ones too", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", "/v1/x", { body: "ok" });
     await fetch(fake.baseUrl + "/v1/x?alpha=1&beta=two", { method: "POST", headers: { "x-test": "yes", "content-type": "application/json" }, body: '{"k":1}' });
@@ -70,7 +70,7 @@ test("absorb-addon-v1 T1-12: the requests it got are listed with method, path, q
   });
 });
 
-test("absorb-addon-v1 T1-12: a delay holds the answer back", async () => {
+test("a delay holds the answer back", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/slow", { delayMs: 200, body: "late" });
     const t0 = Date.now();
@@ -80,7 +80,7 @@ test("absorb-addon-v1 T1-12: a delay holds the answer back", async () => {
   });
 });
 
-test("absorb-addon-v1 T1-12: a dropped connection ends the request with no answer", async () => {
+test("a dropped connection ends the request with no answer", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/drop", { drop: true });
     await assert.rejects(fetch(fake.baseUrl + "/drop"));
@@ -88,7 +88,7 @@ test("absorb-addon-v1 T1-12: a dropped connection ends the request with no answe
   });
 });
 
-test("absorb-addon-v1 T1-12: close ends the server, also with a request held by a delay", async () => {
+test("close ends the server, also with a request held by a delay", async () => {
   const fake = await startFakeServer();
   fake.queue("GET", "/hold", { delayMs: 60_000, body: "never" });
   const pending = fetch(fake.baseUrl + "/hold").catch((e) => e);
@@ -98,7 +98,7 @@ test("absorb-addon-v1 T1-12: close ends the server, also with a request held by 
   await assert.rejects(fetch(fake.baseUrl + "/hold"));
 });
 
-test("absorb-addon-v1 T4: a queued function is called with the request when it arrives and gives the answer", async () => {
+test("a queued function is called with the request when it arrives and gives the answer", async () => {
   await withServer(async (fake) => {
     const seen = [];
     fake.queue("POST", "/pick", (req) => {

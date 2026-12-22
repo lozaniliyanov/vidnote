@@ -1,6 +1,5 @@
-// The Gemini client: one call tries the names of its order one after the other (AC-15). A failed attempt is typed by
-// its kind; a failed call is a result, never an exception. The key travels in the header `x-goog-api-key` only, and
-// every text of an attempt is masked.
+// The Gemini client: asks the models of an order one after the other until one answers. A failed call is a result, not
+// an exception, so that the caller can name every attempt.
 import { request, RequestTimeout, ConnectionLost } from "./http.js";
 import { detail, mask } from "./mask.js";
 
@@ -8,12 +7,13 @@ export const KINDS = Object.freeze(["limit", "busy", "gone", "not_free", "timeou
 
 const INTERACTIONS = "/v1beta/interactions";
 const MODELS = "/v1beta/models";
-// One page held all 70 names on 14/12/2026.
+// The largest page size: one page holds all names today.
 const MODELS_PAGE = "/v1beta/models?pageSize=1000";
 const NEXT_MODEL_STATUSES = new Set([404, 408, 500, 503, 504]);
-// The codes by which a 200 that did not complete is read; any other leaves it an item.
+// Google can answer 200 and still give an error in the body. These codes are read like the matching HTTP status.
 const INCOMPLETE_CODES = new Set(["service_unavailable", "not_found", "too_many_requests", "quota_exceeded"]);
-// The error code of a 400 by which Google blocks one model's answer: another model may answer the same request.
+// The code of a 400 when Google blocks an answer that repeats known text. The cause is the model's answer, not the
+// request, so another model may still answer.
 const RECITATION = "recitation";
 const DEFAULT_RETRY_AFTER_MS = 60_000;
 const PACIFIC = "America/Los_Angeles";
@@ -32,8 +32,8 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 const codeOf = (error) => (typeof error.code === "string" ? error.code : typeof error.code === "number" ? String(error.code) : "");
 const stringOf = (v) => (typeof v === "string" ? v : "");
 
-// The error of a body in either form: an object `{"error": {...}}` or a list `[{"error": {...}}]`; the code is a text
-// or a number. A body in neither form gives its text as the message.
+// Google sends an error as an object `{"error": {...}}` or as a list `[{"error": {...}}]`, and its code as a text or a
+// number. A body in neither form gives its text as the message.
 export function readError(text) {
   let root = parseJson(text);
   if (Array.isArray(root) && root.length > 0) root = root[0];
@@ -43,8 +43,8 @@ export function readError(text) {
   return { code: codeOf(error), message: stringOf(error.message), apiKeyInvalid };
 }
 
-// The error of a 200 whose status is not `completed`: `errors[0]`, the documented form, else `error`. Null for a
-// completed answer, a body that is not an object, and an error with no code.
+// The error in the body of a 200 that did not complete: `errors[0]` is the documented form, `error` the other one. Null
+// when there is no error with a code.
 function readIncomplete(text) {
   const root = parseJson(text);
   if (!isObject(root) || root.status === "completed") return null;
@@ -61,8 +61,7 @@ function tokens(usage, field) {
   check(Number.isInteger(usage[field]) && usage[field] >= 0, `the usage's ${field} is missing or not a whole number >= 0`);
 }
 
-// The answer of a 200: the text of the `model_output` steps, the model and the usage as Google gave it (its
-// `*_tokens_by_modality` lists stay for the check of AC-13). Throws naming the fault.
+// Throws when a 200 does not hold a usable answer. The usage is given whole: the caller checks it for video tokens.
 function readAnswer(text) {
   const root = parseJson(text);
   check(isObject(root), "the answer is not JSON");
@@ -94,8 +93,8 @@ function wallTime(date, timeZone) {
   return { year: n("year"), month: n("month"), day: n("day"), hour: n("hour"), minute: n("minute"), second: n("second") };
 }
 
-// The daily count resets at midnight Pacific (skill gemini-api). The zone's offset is found from the wall time of a
-// guess, twice, so that a day of 23 or 25 hours gives the right instant; midnight is never in a change's gap.
+// Google resets the daily count at midnight Pacific time. The time zone's offset is read at a guess, then once more at
+// the corrected guess, because a daylight-saving change can lie between the two. The change is never at midnight.
 export function nextPacificMidnight(now) {
   const today = wallTime(now, PACIFIC);
   const target = Date.UTC(today.year, today.month - 1, today.day + 1);
@@ -108,14 +107,14 @@ export function nextPacificMidnight(now) {
   return new Date(guess);
 }
 
-// Retry-After in whole seconds, the form measured; another form gives null.
+// Google sends Retry-After in whole seconds. The date form that HTTP also allows gives null.
 function retryAfter(headers, now) {
   const value = headers["retry-after"];
   if (typeof value !== "string" || !/^[0-9]{1,9}$/.test(value.trim())) return null;
   return new Date(now.getTime() + Number(value.trim()) * 1000);
 }
 
-// yyyy-mm-dd HH:MM in the machine's zone.
+// yyyy-mm-dd HH:MM in the time zone of this computer.
 export function localTime(date) {
   const p = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}`;
@@ -138,8 +137,7 @@ function send(config, method, path, limitMs, body) {
   );
 }
 
-// The rules of one attempt, in the order of AC-15's rules. It gives the attempt and
-// whether the next model is taken; `end` holds the call's end when the attempt ends the call.
+// Asks one model. `next` says whether another model may do better; when not, `end` holds the failure of the whole call.
 async function attempt(config, model, body, limitMs, keepProviderText) {
   const key = config.key;
   const kept = (text) => (keepProviderText ? detail(text, key) : "");
@@ -180,7 +178,7 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
     try {
       return { answer: readAnswer(response.text) };
     } catch (e) {
-      // S-4: a 200 that cannot be read as an answer takes the next model.
+      // This model gave no usable answer; another one may.
       return { failed: made("item", "200", kept(e.message)), next: true };
     }
   }
@@ -198,8 +196,8 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
   return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: line(statusText, text) } };
 }
 
-// A refusal is the key's only when the models list refuses the key too; when the list answers 200, Google refused
-// the video. Any other answer of the list leaves the cause unknown: the call ends as an item.
+// Google can answer 403 both for a bad key and for a video that it cannot open. The models list needs only the key:
+// when it refuses too, the key is bad; when it answers 200, the video is the cause.
 async function keyCheck(config, model, status, statusText, text, limitMs, made, line) {
   let checkStatus;
   try {
@@ -222,12 +220,10 @@ async function keyCheck(config, model, status, statusText, text, limitMs, made, 
   return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: end } };
 }
 
-// One call through the names of `order`. Gives `{ok: true, text, model, usage, asked, seconds, attempts}`, or
-// `{ok: false, step, detail, attempts}` with step `key` or `gemini`. `asked` is the name of the order that answered
-// (`model` is the name in Google's answer) and `seconds` the length of that attempt. `attempts` lists each failed
-// attempt in the order made: `{model, kind, daily, status, reset, retryAfter, text, seconds}`; `reset` is a Date for
-// a `limit` only, `retryAfter` a Date for a `busy` answer that gave the header in whole seconds, `text` the masked
-// provider's text ("" when left out), `seconds` the attempt's length in whole seconds (AC-20).
+// Gives `{ok: true, text, model, usage, asked, seconds, attempts}`, or `{ok: false, step, detail, attempts}` with step
+// `key` or `gemini`. `asked` is the name in `order`; `model` is the name in Google's answer, which can differ.
+// `attempts` holds the failed attempts in the order made: `reset` is the time when a spent limit comes back,
+// `retryAfter` the time that a busy model asked for. Google's own text is left out unless `keepProviderText` is true.
 export async function callModels(config, { order, parts, limitMs, keepProviderText, onAttempt }) {
   checkConfig(config);
   check(Array.isArray(order) && order.length > 0 && order.every((n) => typeof n === "string" && n !== ""), "order must be a non-empty list of names");
@@ -248,7 +244,6 @@ export async function callModels(config, { order, parts, limitMs, keepProviderTe
     config.log(mask(`attempt ${model}: ${status} in ${seconds} s`, config.key));
     if (result.answer) return { ok: true, ...result.answer, asked: model, seconds, attempts };
     if (!result.next) {
-      // AC-15: the end names the attempts made before the one that ended the call.
       const text = endText(result.end.detail, attempts);
       if (result.failed) attempts.push({ ...result.failed, seconds });
       return { ok: false, step: result.end.step, detail: text, attempts };
@@ -273,31 +268,25 @@ function reason(attempt) {
   return REASONS[attempt.kind](attempt);
 }
 
-// AC-15: the text of the attempt that ended a call, then each attempt made before it with its reason in AC-29's
-// words. The text alone when no attempt came before it.
+// The text of the attempt that ended the call, then each attempt made before it with its reason.
 function endText(ending, before) {
   if (before.length === 0) return ending;
   const lines = before.map((a) => `${a.model}: ${reason(a)}`).join("; ");
   return `${ending}${ending.endsWith(".") ? "" : "."} Tried before it: ${lines}.`;
 }
 
-// AC-20: the records of a call's attempts for a tool's result, in the order made: the name asked, the result (the
-// words that AC-29's message gives a failed attempt's reason, or `answered`) and the length in whole seconds. A
-// record holds no text of the provider (S-32).
+// The attempts as a tool's result shows them, in the order made, with no text from Google.
 export function attemptRecords(result) {
   const records = result.attempts.map((a) => ({ model: a.model, result: reason(a), seconds: a.seconds }));
   if (result.ok) records.push({ model: result.asked, result: "answered", seconds: result.seconds });
   return records;
 }
 
-// The kinds whose model may answer a later call: a busy model, a spent count, a slow answer. A gone name, one not on
-// the free tier and an item give the same answer again, or their cause is not known (S-33); whether a model whose
-// answer Google blocked answers a later call is not known either (S-34).
+// The kinds of failure that pass with time. For the other kinds a later call would fail the same way, or nobody knows.
 const NOTICE_KINDS = ["busy", "limit", "timeout"];
 
-// AC-26: the one line that tells the user that a better model did not answer a call that answered: the failed names
-// asked of NOTICE_KINDS that stand above the answering name asked in the stored `best` order, in the order tried, each
-// with the words of its reason. Null when there is none, and when the answering name is not in `best`.
+// One line that tells the user which better models failed and may answer later. Null when there is none. "Better" means
+// higher in the best order, also when the call went through the other order.
 export function noticeText(result, best) {
   check(result.ok === true, "a notice needs a call that answered");
   check(Array.isArray(best), "best must be a list of names");
@@ -312,9 +301,8 @@ export function noticeText(result, best) {
   return mask(`${result.model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`, null);
 }
 
-// AC-29: each model with its reason in plain words, then the earliest time to try again (a limit's reset, a busy
-// answer's Retry-After) in the machine's local time. Google's message stands in a limit's line only, and only when
-// the provider's text is kept (S-24). The text is one line and is not cut: a cut would lose the time.
+// Each model with its reason, then the earliest time to try again. Google's own message is added only for a spent
+// limit, because it gives the limit's size. The text is not cut to a length: a cut would lose the time at its end.
 export function failureText(attempts, keepProviderText) {
   check(Array.isArray(attempts) && attempts.length > 0, "attempts must be a non-empty list");
   check(typeof keepProviderText === "boolean", "keepProviderText must be true or false");
@@ -335,9 +323,8 @@ function listFailed(what, key) {
   return { ok: false, detail: detail(`the models list ${what}`, key) };
 }
 
-// Every page of the models list, each within the list page's limit. A token seen twice fails, so a broken
-// answer cannot page forever; an empty list fails too. Gives `{ok: true, models: [{name, methods}]}` or `{ok: false,
-// detail}`.
+// Reads every page of the models list. A page token seen twice fails, so that a broken answer cannot page forever.
+// Gives `{ok: true, models: [{name, methods}]}` or `{ok: false, detail}`.
 export async function listModels(config) {
   checkConfig(config);
   const limitMs = config.limits?.listPageMs;
@@ -376,7 +363,7 @@ export async function listModels(config) {
   return { ok: true, models };
 }
 
-// A model without `supportedGenerationMethods` has none (one of the 70 on 14/12/2026).
+// Google leaves out `supportedGenerationMethods` for some models.
 function readModelsPage(text) {
   const root = parseJson(text);
   check(isObject(root), "the models list is not JSON");

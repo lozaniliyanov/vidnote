@@ -6,7 +6,7 @@ import { ID, LINK, OEMBED, WATCH, flow } from "./flow.js";
 
 const tag = (prop, value) => `<meta itemprop="${prop}" content="${value}">`;
 
-test("absorb-addon-v1 S-16: the length is the duration's hours, minutes and seconds in whole seconds; 0 or unreadable is unknown", () => {
+test("the length is the duration's hours, minutes and seconds in whole seconds; 0 or unreadable is unknown", () => {
   const rows = [
     [WATCH, 3218],
     [tag("duration", "PT1H2M3S"), 3723],
@@ -23,7 +23,7 @@ test("absorb-addon-v1 S-16: the length is the duration's hours, minutes and seco
   for (const [page, seconds] of rows) assert.equal(readLength(page), seconds, page);
 });
 
-test("absorb-addon-v1 S-16: the date is the first 10 characters of datePublished when they are yyyy-mm-dd, with no time zone applied", () => {
+test("the date is the first 10 characters of datePublished when they are yyyy-mm-dd, with no time zone applied", () => {
   const rows = [
     [WATCH, "2024-07-25"],
     [tag("datePublished", "2024-12-31T23:59:59-08:00"), "2024-12-31"],
@@ -35,7 +35,7 @@ test("absorb-addon-v1 S-16: the date is the first 10 characters of datePublished
   for (const [page, date] of rows) assert.equal(readPublished(page), date, page);
 });
 
-test("absorb-addon-v1 AC-9: oEmbed gives the title and the author of the live capture; its request names the canonical link", async () => {
+test("oEmbed gives the title and the author, and its request names the canonical link", async () => {
   await flow(async (ctx) => {
     ctx.youtube.queue("GET", "/oembed", { body: OEMBED });
     const r = await readOembed(ctx.config(), LINK, "https://youtu.be/" + ID);
@@ -44,14 +44,14 @@ test("absorb-addon-v1 AC-9: oEmbed gives the title and the author of the live ca
   });
 });
 
-test("absorb-addon-v1 S-16: an oEmbed request that gets no answer within its limit fails at step source", async () => {
+test("an oEmbed request that gets no answer within its limit fails at step source", async () => {
   await flow(async (ctx) => {
     ctx.youtube.queue("GET", "/oembed", { delayMs: 1500, body: OEMBED });
     await assert.rejects(readOembed(ctx.config(), LINK, LINK), (e) => e instanceof Failure && e.step === "source" && e.detail.includes(LINK));
   });
 });
 
-test("absorb-addon-v1 S-16: a watch page that gets no answer within its limit, or loses its connection, leaves length and date unknown", async () => {
+test("a watch page that gets no answer within its limit, or loses its connection, leaves length and date unknown", async () => {
   for (const answer of [{ delayMs: 1500, body: WATCH }, { drop: true }]) {
     await flow(async (ctx) => {
       ctx.youtube.queue("GET", "/watch", answer);

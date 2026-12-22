@@ -1,5 +1,4 @@
-// The rules of a source: a YouTube link or a video file. Every refusal is a Failure at step source that names the
-// source as given.
+// Decides what counts as a source: a YouTube link or a video file.
 import { accessSync, constants, lstatSync } from "node:fs";
 import { extname, isAbsolute } from "node:path";
 import { Failure } from "./failure.js";
@@ -11,7 +10,6 @@ const MIME = Object.freeze({ ".mp4": "video/mp4", ".mov": "video/quicktime", ".w
 
 const refuse = (source, detail) => new Failure({ step: "source", source, detail });
 
-// A link is a source that starts http:// or https:// in any letter case; anything else is a file path.
 const isLink = (text) => /^https?:\/\//i.test(text);
 
 function linkFault(text) {
@@ -50,8 +48,7 @@ function fileFault(path) {
   return null;
 }
 
-// A link gives { kind: "link", id, link }; a file path gives { kind: "file", path, mime } by its extension. The disk is
-// not read here: see checkFile.
+// Checks the text only and does not read the disk: see checkFile.
 export function parseSource(text) {
   if (typeof text !== "string") throw new TypeError("source must be a text");
   if (isLink(text)) {
@@ -64,7 +61,8 @@ export function parseSource(text) {
   return { kind: "file", path: text, mime: MIME[extname(text).toLowerCase()] };
 }
 
-// The file as it is on disk: a regular file that can be read, never a symbolic link (lstat does not follow one).
+// A symbolic link is refused, because the file that it points to would be uploaded without its path being shown.
+// lstat, unlike stat, does not follow the link.
 export function checkFile(path) {
   const fault = fileFault(path);
   if (fault !== null) throw refuse(path, `${path} is not a video file this add-on takes: ${fault}`);
@@ -88,7 +86,7 @@ export function checkFile(path) {
 
 const whole = (value) => Number.isInteger(value) && value >= 0;
 
-// The range of a look: null when none is given, else the two offsets as strings. `source` is for the Failure.
+// Gives null when there is no range, else the two offsets in the form that Gemini takes.
 export function checkRange(kind, from, to, source) {
   if (from === undefined && to === undefined) return null;
   if (from === undefined || to === undefined) throw refuse(source, "from and to come together: give both or neither");

@@ -22,7 +22,7 @@ async function withServer(extraEnv, run) {
   }
 }
 
-test("absorb-addon-v1 AC-31: search_notes and read_note work on the notes folder of the setting", async () => {
+test("search_notes and read_note work on the notes folder of the setting", async () => {
   const folder = join(home, "notes");
   mkdirSync(folder);
   writeFileSync(join(folder, "2026-12-20-a.md"), '---\ntitle: "T"\n---\n\nthe Needle line\n');
@@ -37,7 +37,7 @@ test("absorb-addon-v1 AC-31: search_notes and read_note work on the notes folder
   });
 });
 
-test("absorb-addon-v1 S-12: a notes folder that is not absolute refuses search_notes and read_note and names the setting", async () => {
+test("a notes folder that is not absolute refuses search_notes and read_note and names the setting", async () => {
   await withServer({ VIDNOTE_NOTES_FOLDER: "relative/notes" }, async (client) => {
     for (const [name, args] of [["search_notes", { query: "x" }], ["read_note", { name: "a.md" }]]) {
       const r = await client.callTool({ name, arguments: args });
@@ -47,14 +47,14 @@ test("absorb-addon-v1 S-12: a notes folder that is not absolute refuses search_n
   });
 });
 
-test("absorb-addon-v1 AC-31: a missing notes folder gives an empty list", async () => {
+test("a missing notes folder gives an empty list", async () => {
   await withServer({}, async (client) => {
     const r = await client.callTool({ name: "search_notes", arguments: { query: "x" } });
     assert.deepEqual(r.structuredContent, { notes: [] });
   });
 });
 
-test("absorb-addon-v1 AC-31: with no limit given the list holds 10 notes", async () => {
+test("with no limit given the list holds 10 notes", async () => {
   const folder = join(home, "many");
   mkdirSync(folder);
   for (let i = 10; i < 22; i++) writeFileSync(join(folder, `2026-12-${i}-n.md`), "word\n");

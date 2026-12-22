@@ -1,23 +1,22 @@
-// The order of a call and the model check (AC-14, AC-17 to AC-19): the testable names, one test call per name to
-// test, the verdicts, and the two orders asked of a model when the set of usable names changed. `ensureChecked` is the
-// only writer of the state file.
+// Finds out which models the user's key can use and in which order to ask them. A list in the code would go stale, so
+// the server tests the models with a short clip and asks a model to rank those that work.
 import { readFileSync } from "node:fs";
 import { callModels, listModels } from "./gemini.js";
 import { readState, writeState } from "./state.js";
 import { mask } from "./mask.js";
 import { MODEL_CHECK_CLIP_BASE64 } from "./clip.js";
 
-const WISHES = ["best", "plenty"];
+const ORDER_NAMES = ["best", "plenty"];
 const EVERY_MS = 24 * 3_600_000;
-// A refused or alias verdict older than this is tested again.
+// A model with a refused or alias verdict older than this is tested again.
 const KEPT_MS = 30 * 24 * 3_600_000;
-// The one word written in the clip; the test asks for it.
+// The word that the clip shows.
 const WORD = "pelican";
 const NAMES = "{{names}}";
 
 const asset = (path) => new URL(`../${path}`, import.meta.url);
 
-// A state file that cannot be read or written fails `absorb` and `look` at step `gemini` (S-22).
+// The state file cannot be read or written. It is never reset silently: the user is told to remove it.
 export class StateFault extends Error {
   constructor(message) {
     super(`${message}; removing the file starts the model check again`);
@@ -25,24 +24,23 @@ export class StateFault extends Error {
   }
 }
 
-// AC-14: the wish of one call, else the setting.
-export function orderFor(state, plentyFirst, wish) {
+// The order chosen for one call wins over the setting.
+export function orderFor(state, plentyFirst, orderChoice) {
   if (typeof plentyFirst !== "boolean") throw new Error(`plentyFirst must be true or false, got ${plentyFirst}`);
-  if (wish !== undefined && !WISHES.includes(wish)) throw new Error(`model must be one of ${WISHES.join(", ")}, got "${wish}"`);
-  const pick = wish ?? (plentyFirst ? "plenty" : "best");
+  if (orderChoice !== undefined && !ORDER_NAMES.includes(orderChoice)) throw new Error(`model must be one of ${ORDER_NAMES.join(", ")}, got "${orderChoice}"`);
+  const pick = orderChoice ?? (plentyFirst ? "plenty" : "best");
   return [...state[pick]];
 }
 
-// AC-35: the order of a note written again: the names of the stored `best` order above the name of the kept note's
-// model, whatever plenty_first says: none when that name is the first. No name, or one that `best` does not hold,
-// gives the whole `best` order.
+// The models to ask when a note is written again: those above the kept note's model in the best order. When that
+// model is not known or not in the order, its place is unknown, and the whole order is given.
 export function againOrder(state, name) {
   if (name !== undefined && typeof name !== "string") throw new Error(`the kept note's model name must be a text, got ${name}`);
   const at = name === undefined ? -1 : state.best.indexOf(name);
   return at < 0 ? [...state.best] : state.best.slice(0, at);
 }
 
-// Stable names that can generate.
+// Previews and the moving `-latest` names are left out: they can change or go at any time.
 function testable(model) {
   return model.methods.includes("generateContent") && !model.name.includes("preview") && !model.name.endsWith("-latest");
 }
@@ -54,7 +52,8 @@ function stale(verdict, now) {
   return Date.parse(verdict.at) + KEPT_MS < now.getTime();
 }
 
-// The verdict of a test call that names one model.
+// `alias`: the word was read, but the answer came from a model with another name. `undecided`: the failure says nothing
+// lasting about the model, so the next check tests it again.
 function verdictOf(name, result) {
   if (result.ok) {
     if (!result.text.toLowerCase().includes(WORD)) return "refused";
@@ -65,9 +64,8 @@ function verdictOf(name, result) {
   return last === "gone" || last === "not_free" || last === "item" ? "refused" : "undecided";
 }
 
-// The names of the new orders in the sequence the order call is asked: those of the old `best` order first, then the
-// new ones in list order. They are the usable names and the listed names of the old order whose test is undecided.
-// Empty when none is usable: the last orders then stay.
+// The models to rank: the old best order first, then the new models in list order. A model of the old order whose test
+// is undecided stays in: one busy moment must not remove it. Empty when no model is usable; the old orders then stay.
 function sequence(oldOrder, listed, verdicts) {
   const usable = listed.filter((n) => verdicts[n]?.verdict === "usable");
   if (usable.length === 0) return [];
@@ -80,8 +78,8 @@ function sequence(oldOrder, listed, verdicts) {
 
 const sameSet = (a, b) => a.length === b.length && new Set(a).size === new Set([...a, ...b]).size;
 
-// The order answer: `{"best": [...], "plenty": [...]}`, each list every name asked once and nothing else. A code fence
-// around the JSON is removed first. Null when the answer is not taken.
+// Reads `{"best": [...], "plenty": [...]}` from a model's answer, also inside a code fence. Null unless each list holds
+// every model of `asked` once and nothing else.
 function readOrders(text, asked) {
   const fenced = text.trim().match(/^(```|~~~)[^\r\n]*\r?\n([\s\S]*)\1$/);
   let root;
@@ -93,7 +91,7 @@ function readOrders(text, asked) {
   if (root === null || typeof root !== "object" || Array.isArray(root)) return null;
   const keys = Object.keys(root);
   if (keys.length !== 2 || !keys.includes("best") || !keys.includes("plenty")) return null;
-  for (const k of WISHES) {
+  for (const k of ORDER_NAMES) {
     const list = root[k];
     if (!Array.isArray(list) || list.length !== asked.length || !list.every((n) => typeof n === "string")) return null;
     if (new Set(list).size !== asked.length || !list.every((n) => asked.includes(n))) return null;
@@ -130,7 +128,6 @@ async function testCall(config, name) {
   });
 }
 
-// AC-18: one text call through the stored `best` order, as any call goes.
 async function askOrders(config, best, asked) {
   const template = readFileSync(asset("prompts/model-order.md"), "utf8");
   if (template.split(NAMES).length !== 2) throw new Error(`the order prompt must hold ${NAMES} exactly once`);
@@ -147,21 +144,19 @@ async function askOrders(config, best, asked) {
 async function check(config, state) {
   const list = await listModels(config);
   if (!list.ok) {
-    // AC-19: a check that cannot read the list changes nothing, and the call goes on with the stored order.
+    // The stored order can still work, so the call goes on with it.
     log(config, `model check: ${list.detail}`);
     return state;
   }
   const listedAt = config.now();
   const listed = list.models.map((m) => m.name);
-  // A name that the list no longer has loses its verdict.
   const verdicts = Object.fromEntries(Object.entries(state.verdicts).filter(([n]) => listed.includes(n)));
   const toTest = list.models.filter((m) => testable(m) && stale(verdicts[m.name], listedAt)).map((m) => m.name);
   let current = { ...state, verdicts };
   for (const name of toTest) {
-    // A usable name is never tested again (no name asks for a check here), so a test never turns usable to undecided.
     const verdict = verdictOf(name, await testCall(config, name));
     verdicts[name] = { verdict, at: config.now().toISOString() };
-    // Each verdict is written as it comes, so a check cut by a restart resumes with the names left.
+    // Each verdict is written as it comes, so a check that a restart cuts goes on with the models that are left.
     current = { ...current, verdicts: { ...verdicts } };
     write(config, current);
     log(config, `model check: ${name} ${verdict}`);
@@ -183,11 +178,10 @@ async function check(config, state) {
   return done;
 }
 
-// One check at a time in a process (S-21): a call that finds one running waits for it, then reads the state again.
+// The check that is running. A second call waits for it and reads its result, so no model is tested twice.
 let running = null;
 
-// AC-17: the state, after a check when none succeeded in the last 24 hours. Throws a StateFault when the state file
-// cannot be read or written.
+// Gives the state, after a new model check when the last good one is 24 hours old or more.
 export async function ensureChecked(config) {
   while (running !== null) await running.catch(() => {});
   const state = read(config);

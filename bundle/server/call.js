@@ -1,5 +1,4 @@
-// The steps that absorb and look share: the key, the source, the video item with its upload and delete, the model
-// call through the stored order, and the check that the model saw the video.
+// The steps that the tools absorb and look share, from the key check to the check that the model saw the video.
 import { readFileSync } from "node:fs";
 import { Failure } from "./failure.js";
 import { checkFile, parseSource } from "./source.js";
@@ -8,14 +7,13 @@ import { againOrder, ensureChecked, orderFor, StateFault } from "./models.js";
 import { deleteUpload, uploadFile, waitActive } from "./files.js";
 import { detail, mask } from "./mask.js";
 
-// A link of this length or more is sampled at 0.25 frames a second (AC-11).
+// A link of this length or more is sampled at 0.25 frames a second, so that a long video costs fewer tokens.
 const LONG_SECONDS = 600;
 
 export function readPrompt(name) {
   return readFileSync(new URL(`../prompts/${name}`, import.meta.url), "utf8");
 }
 
-// AC-3: the first step of a call; it holds no condition.
 export function requireKey(config) {
   if (typeof config.key === "string" && config.key !== "") return;
   throw new Failure({
@@ -26,20 +24,19 @@ export function requireKey(config) {
   });
 }
 
-// The parsed source; a file is also checked on disk (AC-6, AC-7).
 export function readSource(source) {
   const parsed = parseSource(source);
   return parsed.kind === "file" ? checkFile(parsed.path) : parsed;
 }
 
-// The video item of a link: AC-11's sampling by its length, or AC-12's range, which replaces it.
+// The video item of a link. A range replaces the sampling by length.
 export function linkItem(parsed, { lengthSeconds = null, range = null } = {}) {
   if (range !== null) return { type: "video", uri: parsed.link, processing: { type: "static", ...range } };
   if (lengthSeconds !== null && lengthSeconds >= LONG_SECONDS) return { type: "video", uri: parsed.link, processing: { type: "static", fps: 0.25 } };
   return { type: "video", uri: parsed.link };
 }
 
-// Uploads a file, gives its video item to `use`, and deletes the copy at Google in every end once it has a name.
+// Uploads a file and gives its video item to `use`. The copy at Google is deleted also when `use` fails.
 export async function withUpload(config, parsed, source, use) {
   const uploaded = await uploadFile(config, parsed, source);
   try {
@@ -50,8 +47,8 @@ export async function withUpload(config, parsed, source, use) {
   }
 }
 
-// S-19: a video token is an entry whose modality is video in any letter case with tokens above 0, in any key of
-// usage that ends `_tokens_by_modality`.
+// Google splits its token counts over several lists of `usage` (input, cached and so on), and a video entry in any of
+// them shows that the model saw the video.
 function countsVideo(usage) {
   return Object.entries(usage ?? {}).some(
     ([key, list]) =>
@@ -61,11 +58,10 @@ function countsVideo(usage) {
   );
 }
 
-// The model check, then the call through the order of AC-14, or of AC-35 when `again` is true (the names of `best`
-// above `upTo`; a call fails here when there is none), then AC-13's check. Gives `{text, model, attempts, notice}`: `attempts` holds the record of
-// each attempt of the call, in the order made (AC-20); `notice` is AC-26's line, read against the stored `best`
-// order, or null.
-export async function ask(config, { wish, again = false, upTo, parts, source, keepProviderText, notify }) {
+// Asks the models in order until one answers. With `again`, only the models above `upTo` in the best order are asked.
+// Gives `{text, model, attempts, notice}`; `notice` is null when there is nothing to tell the user. An answer that
+// counts no video token is refused: a model that could not open the video can still answer, with an invented text.
+export async function ask(config, { orderChoice, again = false, upTo, parts, source, keepProviderText, notify }) {
   if (typeof again !== "boolean") throw new Error(`again must be true or false, got ${again}`);
   let state;
   try {
@@ -74,15 +70,14 @@ export async function ask(config, { wish, again = false, upTo, parts, source, ke
     if (error instanceof StateFault) throw new Failure({ step: "gemini", source, detail: detail(error.message, config.key) });
     throw error;
   }
-  const order = again ? againOrder(state, upTo) : orderFor(state, config.plentyFirst, wish);
+  const order = again ? againOrder(state, upTo) : orderFor(state, config.plentyFirst, orderChoice);
   if (again && order.length === 0) {
-    // AC-35: the kept note is by the first name of the checked `best` order, so no better model can be asked.
     const why = `${upTo} wrote the kept note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file.`;
     throw new Failure({ step: "gemini", source, detail: detail(why, config.key) });
   }
   const result = await callModels(config, { order, parts, limitMs: config.limits.attemptMs, keepProviderText, onAttempt: notify });
   if (!result.ok) {
-    // A key that Google refuses fails at step key, which names no source (AC-16, AC-28).
+    // A failure at step key names no source: the key is wrong for every source.
     const detailText = mask(result.detail, config.key);
     throw result.step === "key" ? new Failure({ step: "key", detail: detailText }) : new Failure({ step: result.step, source, detail: detailText });
   }

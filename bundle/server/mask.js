@@ -1,5 +1,5 @@
-// The mask of every text that leaves the server but a note (a result, a failure, a log line): the key's value and any
-// text that starts "AIza" are hidden. A detail is also one line and at most 200 code points.
+// Hides API keys in every text that leaves the server, except the text of a note: the value of the user's key, and any
+// text that starts "AIza", as Google's keys do.
 const GOOGLE_KEY = /AIza[^\s"'\\]*/g;
 const MASKED_GOOGLE_KEY = "AIza***";
 const MASKED_KEY = "***";
@@ -10,8 +10,8 @@ function checkText(text) {
   if (typeof text !== "string") throw new TypeError(`text must be a string, got ${typeof text}`);
 }
 
-// The text as a list of pieces; a masked piece is already hidden and is never cut, so a cut cannot leave the start of
-// a key that a second mask would grow back.
+// Splits the text into plain and masked pieces. A masked piece is never cut: a cut could leave "AIza", which a second
+// mask would turn into "AIza***" again and so make the text longer than its limit.
 function pieces(text, key) {
   checkText(text);
   const out = [];
@@ -40,6 +40,7 @@ export function mask(text, key) {
   return pieces(text, key).map((p) => p.text).join("");
 }
 
+// The masked text as one line of at most 200 code points.
 export function detail(text, key) {
   checkText(text);
   const oneLine = text.replaceAll("\u0000", "\uFFFD").replace(LINE_BREAK, " ");

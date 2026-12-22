@@ -1,4 +1,4 @@
-// The settings and the constants. This is the only module that knows the names of the environment variables.
+// The settings and the limits. No other module reads the environment variables.
 import { isAbsolute, join } from "node:path";
 
 export const NAME = "vidnote";
@@ -25,12 +25,13 @@ const LIMITS = Object.freeze({
   deleteMs: 30_000,
   activeWaitMs: 600_000,
   uploadRequestMs: 600_000,
-  // The chunk size that Google's error names, and the pause between two looks at an uploaded file's state (S-18).
+  // The chunk size that Google names in its error for a chunk of another size.
   uploadChunkBytes: 8_388_608,
   activePollMs: 5_000,
 });
 
-// A host that passed the placeholder text of an unfilled setting is the same as no value.
+// Some MCP hosts pass the placeholder itself, such as ${user_config.gemini_api_key}, when the user left a setting
+// empty. That counts as no value.
 function setValue(env, name) {
   const raw = env[name];
   if (typeof raw !== "string") return null;

@@ -1,5 +1,4 @@
-// The note: its name, its header, the check of its body, the look for a link's note, the write that never replaces,
-// and the replace of a note written again.
+// The note file: its name, its header, the check of its body, and the ways to find, write and replace it.
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { copyFile, link, lstat, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
@@ -8,7 +7,7 @@ import { Failure } from "./failure.js";
 
 const pad = (n, width) => String(n).padStart(width, "0");
 
-// The machine's local date of a time: one read of the clock gives the date of a whole call.
+// In the time zone of this computer.
 export function localDate(now) {
   return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1, 2)}-${pad(now.getDate(), 2)}`;
 }
@@ -27,8 +26,8 @@ function required(fields, key) {
   if (typeof fields[key] !== "string" || fields[key].trim() === "") throw new Error(`header: ${key} must be a non-blank text`);
 }
 
-// The header is written by code: front matter whose values are JSON strings, so no text can break it. A key whose
-// value is unknown is left out. `lengthSeconds` is a whole number of seconds.
+// The header is YAML front matter whose values are JSON strings, so a title with quotes or line breaks cannot break it.
+// A key whose value is unknown is left out.
 export function header(fields) {
   for (const key of ["title", "absorbed", "model"]) required(fields, key);
   const hasLink = fields.link !== undefined && fields.link !== null;
@@ -57,13 +56,11 @@ export function header(fields) {
   return ["---", ...lines, "---", ""].join("\n");
 }
 
-// The file is the header, one empty line, the body and one newline.
 export function noteText(headerText, body) {
   return `${headerText}\n${body}\n`;
 }
 
-// The keys of a written header, or null when the text has no such header: the keys come in the order of KEYS, each
-// once, each value a JSON string.
+// Reads only a header in the form that `header` writes. Other front matter, such as one written by hand, gives null.
 export function readHeader(text) {
   const lines = text.split(/\r?\n/);
   if (lines[0] !== "---") return null;
@@ -124,7 +121,7 @@ function firstFault(lines) {
   return null;
 }
 
-// AC-23's faults only. The body is read with CRLF as LF and one final newline dropped; that text comes back.
+// Gives the body with LF line ends and without one final newline.
 export function checkBody(text, source) {
   let body = text.replaceAll("\r\n", "\n");
   if (body.endsWith("\n")) body = body.slice(0, -1);
@@ -135,7 +132,7 @@ export function checkBody(text, source) {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// The name of the note of a link under any date, the newest when there are several, or null. Only regular files count.
+// Finds the note of a link under any date, the newest when there are several, or gives null.
 export async function findNoteOfLink(folder, id) {
   let names;
   try {
@@ -164,8 +161,9 @@ function checkName(name) {
 
 const writeFailure = (folder, why) => new Failure({ step: "write", source: folder, detail: `the notes folder ${folder} cannot be written: ${why}` });
 
-// The note is written to a temporary file in the folder, then put in place with a hard link, which never replaces a
-// file. A file system with no hard links gets a copy with COPYFILE_EXCL, which refuses a taken name the same way.
+// Never replaces a file. The text goes to a temporary file first, so nobody sees a half-written note. A hard link then
+// puts it in place, because a link fails when the name is taken, where a rename would replace the file. A file system
+// without hard links gets a copy with COPYFILE_EXCL, which refuses a taken name too.
 export async function writeNote(folder, name, text) {
   checkName(name);
   try {
@@ -198,9 +196,7 @@ export async function writeNote(folder, name, text) {
   }
 }
 
-// AC-35: the one write that replaces a file. The note is written to a temporary file in the folder, then renamed over
-// the name in one step; a name that is not there yet is written the same way. The temporary file is removed in every
-// end.
+// The only write that replaces a note. A rename is one step, so the old note stays whole until the new one is there.
 export async function replaceNote(folder, name, text) {
   checkName(name);
   try {

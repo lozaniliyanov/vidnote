@@ -1,5 +1,5 @@
-// YouTube's two answers for a link (AC-9, S-16): oEmbed for the title and the author, the watch page for the length
-// and the publish date. oEmbed must answer; the watch page may not, and its values are then unknown.
+// Reads the title and the author of a link from YouTube's oEmbed, and the length and the publish date from the watch
+// page, because oEmbed does not give them. A note needs a title; the length and the date may stay unknown.
 import { request } from "./http.js";
 import { detail, mask } from "./mask.js";
 import { Failure } from "./failure.js";
@@ -10,7 +10,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const get = (config, path) => request({ method: "GET", url: config.youtubeBaseUrl + path, limitMs: config.limits.youtubeMs }, [config.youtubeBaseUrl]);
 
-// Whole seconds of `PT<h>H<m>M<s>S`, or null when the tag is missing, unreadable or 0.
+// The page gives the length as `PT<h>H<m>M<s>S`. Null when it is missing, unreadable or 0.
 export function readLength(page) {
   const m = DURATION.exec(page);
   if (m === null || (m[1] === undefined && m[2] === undefined && m[3] === undefined)) return null;
@@ -18,7 +18,7 @@ export function readLength(page) {
   return seconds > 0 ? seconds : null;
 }
 
-// The first 10 characters of the date when they are yyyy-mm-dd, or null.
+// The date as the page writes it, with no change of time zone, or null.
 export function readPublished(page) {
   const m = PUBLISHED.exec(page);
   if (m === null) return null;
@@ -26,8 +26,7 @@ export function readPublished(page) {
   return DATE.test(date) ? date : null;
 }
 
-// `{title, author}` of the canonical link; author is null when oEmbed names none. Any answer but a 200 with a title
-// fails at step source, naming the link; `source` is the call's source as given.
+// `link` is the canonical link; `source` is the text that the user gave, for the failure.
 export async function readOembed(config, link, source) {
   const fail = (why) => new Failure({ step: "source", source, detail: detail(`YouTube gives no title for ${link}: ${why}`, config.key) });
   let response;
@@ -49,8 +48,6 @@ export async function readOembed(config, link, source) {
   return { title, author };
 }
 
-// `{lengthSeconds, published}`, each null when unknown. A watch page that does not answer 200 leaves both unknown and
-// the call goes on.
 export async function readWatchPage(config, id) {
   const unknown = { lengthSeconds: null, published: null };
   let response;

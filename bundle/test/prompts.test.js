@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const prompt = (name) => readFileSync(fileURLToPath(new URL(`../prompts/${name}.md`, import.meta.url)), "utf8");
 
-test("absorb-addon-v1 AC-10: absorb.md has the new first sentence and the header sentence, and no caption line or placeholder", () => {
+test("absorb.md asks for the body of the note only, in five sections, and holds no caption or placeholder", () => {
   const p = prompt("absorb");
   assert.ok(p.includes("You write the BODY of a note about the attached video. Code writes the header of the note, so you write no header."));
   assert.doesNotMatch(p, /Caption/);
@@ -14,10 +14,10 @@ test("absorb-addon-v1 AC-10: absorb.md has the new first sentence and the header
   for (const h of ["Summary", "Points", "Names", "Unclear", "Exact text"]) assert.ok(p.includes(`\`## ${h}\``), h);
 });
 
-// The prompt as one line of text: a line break of the file is not part of the contract.
+// The prompt may wrap its lines anywhere, so a line break counts as a space.
 const flat = (text) => text.replace(/\s+/g, " ");
 
-test("absorb-addon-v1 AC-10: absorb.md asks for a Seen line and a Heard line under each point, and for every text on screen", () => {
+test("absorb.md asks for a Seen line and a Heard line under each point, and for every text on screen", () => {
   const p = flat(prompt("absorb"));
   assert.ok(
     p.includes(
@@ -35,14 +35,14 @@ test("absorb-addon-v1 AC-10: absorb.md asks for a Seen line and a Heard line und
   assert.doesNotMatch(p, /Only commands, code, links, numbers and slide text/);
 });
 
-test("absorb-addon-v1 AC-18: model-order.md holds {{names}} exactly once", () => {
+test("model-order.md holds {{names}} exactly once", () => {
   const p = prompt("model-order");
   assert.equal(p.split("{{names}}").length - 1, 1);
   assert.match(p, /"best"/);
   assert.match(p, /"plenty"/);
 });
 
-test("absorb-addon-v1 AC-12: look.md and model-check.md are the engine's prompts and hold no placeholder", () => {
+test("look.md and model-check.md start with their headings and hold no placeholder", () => {
   assert.match(prompt("look"), /^# Describe a screen recording/);
   assert.match(prompt("model-check"), /^# Read the word in the video/);
   assert.doesNotMatch(prompt("look"), /\{\{/);

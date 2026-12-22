@@ -1,5 +1,5 @@
-// The setting of a flow test: a fake Gemini, a fake YouTube, a temporary home with a fresh state file, a notes folder
-// that is not made yet, and a configuration with short limits whose log lines are captured.
+// The setup of a test that runs a whole call: a fake Gemini, a fake YouTube, a temporary home with a fresh state file,
+// a notes folder that does not exist yet, and a configuration with short limits whose log lines are captured.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ export function freshState(extra = {}) {
   return { ...firstState(), checked_at: NOW.toISOString(), best: ["gemini-a", "gemini-b"], plenty: ["gemini-b", "gemini-a"], ranked: true, ...extra };
 }
 
-// Runs `fn(ctx)` and ends both servers and removes the temporary home in every end.
+// Runs `fn(ctx)`, then stops both servers and removes the temporary home, also when `fn` fails.
 export async function flow(fn, { state = freshState() } = {}) {
   const gemini = await startFakeServer();
   const youtube = await startFakeServer();
@@ -84,7 +84,7 @@ export async function flow(fn, { state = freshState() } = {}) {
       youtube.queue("GET", "/oembed", oembed);
       if (watch !== null) youtube.queue("GET", "/watch", watch);
     },
-    // The start, one answer per chunk (the last gives the file), the looks at the state, the delete.
+    // The start, one answer per chunk (the last gives the file), the answers about its state, the delete.
     queueUpload({ chunks = 3, state = "ACTIVE", polls = [], remove = { body: {} } } = {}) {
       gemini.queue("POST", UPLOAD, { headers: { "x-goog-upload-url": `${gemini.baseUrl}${UPLOAD}?upload_id=u1` }, body: "" });
       for (let i = 1; i < chunks; i++) gemini.queue("POST", UPLOAD, { body: "" });

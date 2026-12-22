@@ -1,5 +1,5 @@
-// The search of the kept notes and the read of one note. Both read regular files directly in the notes folder and
-// nothing else: a symbolic link, a sub-folder and a file that does not end .md are never opened.
+// Searches the kept notes and reads one of them. Only regular .md files directly in the notes folder are opened: a
+// symbolic link could point to a file outside it.
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Refusal } from "./failure.js";
@@ -16,8 +16,8 @@ async function listing(folder) {
   }
 }
 
-// The notes that hold the fixed text, in any letter case: per note its name, its title and project when the header has
-// them, and its first matching line with the line's number; descending by name, at most `limit` notes.
+// Finds the notes that hold a fixed text, in any letter case. File names start with the date, so descending order
+// gives the newest first.
 export async function searchNotes(folder, query, limit) {
   if (typeof query !== "string" || query.trim() === "") throw new Refusal("the query must not be blank");
   if (LINE_BREAK_OR_NUL.test(query)) throw new Refusal("the query must not hold a line break or a NUL character");
@@ -47,7 +47,7 @@ export async function searchNotes(folder, query, limit) {
   return found;
 }
 
-// One kept note by its file name: ends .md, holds no /, no \ and no .., is a regular file and no symbolic link.
+// The name comes from the caller, so everything that could lead out of the notes folder is refused.
 export async function readNote(folder, name) {
   const fault = (why) => new Refusal(`the name "${name}" is refused: ${why}`);
   if (typeof name !== "string" || name === "") throw new Refusal("the name must not be blank");

@@ -1,6 +1,5 @@
-// The upload of a video file through Google's Files API (AC-8, S-18): a resumable start, the bytes in chunks, the wait
-// until Google reports the file ACTIVE, and the delete of the copy. The upload address that Google returns goes
-// through the same address guard as every request, so an address outside the Gemini base is never called (AC-30).
+// Uploads a video file through Google's Files API, waits until it can be used, and deletes the copy. The upload address
+// that Google returns is checked like every other address, so one outside the Gemini base URL is never called.
 import { open, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -10,7 +9,7 @@ import { readError } from "./gemini.js";
 import { detail, mask } from "./mask.js";
 import { Failure } from "./failure.js";
 
-// A file's name as Google gives it; anything else is not put into an address.
+// The name comes from Google's answer and becomes part of an address, so any other form is refused.
 const FILE_NAME = /^files\/[a-z0-9-]{1,40}$/;
 
 const ok = (status) => status >= 200 && status < 300;
@@ -96,8 +95,7 @@ export async function uploadFile(config, file, source) {
   return { name: reported.name, uri: reported.uri, state: reported.state };
 }
 
-// Looks at the file's state until Google reports it ACTIVE and gives its address. FAILED, and no ACTIVE within the
-// wait's limit, fail at step upload. Any other state is waited on: only those two end the wait.
+// Polls until Google reports the file ACTIVE and gives its address. Any state but ACTIVE and FAILED is waited on.
 export async function waitActive(config, uploaded, source) {
   const fail = (why) => failure(config, source, why);
   const { activeWaitMs, activePollMs } = config.limits;
@@ -128,8 +126,7 @@ export async function waitActive(config, uploaded, source) {
   return uri;
 }
 
-// The delete of the copy at Google. A failed delete is one log line and changes no result: Google removes the copy
-// after 48 hours by itself.
+// A failed delete is only logged: Google removes the copy by itself after 48 hours.
 export async function deleteUpload(config, name) {
   let why;
   try {

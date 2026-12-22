@@ -1,5 +1,4 @@
-// The four tools: their schemas, their descriptions and the shape of a result. The logic of each tool is a handler
-// that the caller passes in.
+// The four tools as the MCP client sees them: names, descriptions, schemas and results. The caller passes the handlers.
 import { z } from "zod";
 import { Failure, Refusal, failureText } from "./failure.js";
 
@@ -7,7 +6,7 @@ const text = (name) => z.string({ invalid_type_error: `${name} must be a text` }
 const seconds = (name) => z.number({ invalid_type_error: `${name} must be a whole number of seconds` }).int(`${name} must be a whole number of seconds`).min(0, `${name} must be 0 or more`);
 const order = z.enum(["best", "plenty"], { errorMap: () => ({ message: "model must be best or plenty" }) });
 
-// A closed object: an unknown argument is refused and its name is in the message.
+// zod drops unknown arguments silently by default; strict() refuses them and names them.
 const closed = (shape) => z.object(shape).strict();
 
 const TOOLS = [
