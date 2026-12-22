@@ -80,21 +80,16 @@ async function describe(config, parsed, source) {
   return { title: stem.trim() === "" ? file : stem, file };
 }
 
-// Has a model watch the video, and gives the note as the tool's result shows it, still without a file name.
-async function makeNote(config, { source, parsed, now, project, order, again, upTo }, notify) {
-  const about = await describe(config, parsed, source);
-  const prompt = { type: "text", text: readPrompt("absorb.md") };
-  const watch = (video) =>
-    ask(config, { orderChoice: order, again, upTo, parts: [prompt, video], source, keepProviderText: true, notify });
-  const isLink = parsed.kind === "link";
-  const answer = isLink
-    ? await watch(linkItem(parsed, { lengthSeconds: about.lengthSeconds }))
-    : await withUpload(config, parsed, source, watch);
-  const { model, attempts, notice } = answer;
-  const body = checkBody(answer.text, source);
+// Has a model watch the video, and gives the note as the tool's result shows it, still without a file name. `about` is
+// the result of describe, `video` the item of the request.
+async function makeNote(config, { source, parsed, now, about, video, project, order, again, upTo }, notify) {
+  const parts = [{ type: "text", text: readPrompt("absorb.md") }, video];
+  const options = { orderChoice: order, again, upTo, parts, source, keepProviderText: true, notify };
+  const { text: answer, model, attempts, notice } = await ask(config, options);
+  const body = checkBody(answer, source);
   const text = noteText(header({ ...about, absorbed: localDate(now), project, model }), body);
   // The notice advises a call with `again`, which a file's note cannot have.
-  return { text, model, attempts, ...(isLink && notice !== null ? { notice } : {}) };
+  return { text, model, attempts, ...(parsed.kind === "link" && notice !== null ? { notice } : {}) };
 }
 
 // `write` is writeNote or replaceNote. Its failure names the folder as the source, and the user gave the video.
@@ -110,7 +105,10 @@ async function save(write, folder, name, text, fail) {
 async function writeAgain(config, call, folder, name, fail, notify) {
   try {
     const old = readHeader((await readSaved(folder, name, fail)).text);
-    const note = await makeNote(config, { ...call, project: call.project ?? old?.project, upTo: old?.model }, notify);
+    const about = await describe(config, call.parsed, call.source);
+    const video = linkItem(call.parsed, about);
+    const project = call.project ?? old?.project;
+    const note = await makeNote(config, { ...call, about, video, project, upTo: old?.model }, notify);
     await save(replaceNote, folder, name, note.text, fail);
     return { file_name: name, ...note };
   } catch (error) {
@@ -148,9 +146,14 @@ export async function absorb(config, { source, project, order, again = false }, 
   if (!isLink && (await taken(folder, name, fail)))
     throw refuse(`the note ${name} is already in the notes folder ${folder}`);
   await checkFolder(folder, fail);
-  const note = await makeNote(config, call, notify);
-  if ((await save(writeNote, folder, name, note.text, fail)) === "written") return { file_name: name, ...note };
-  // The name was taken during the call. For a link, the note there is about the same video, so it is returned.
-  if (isLink) return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: note.attempts };
-  throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
+  const about = await describe(config, parsed, source);
+  const writeNew = async (video) => {
+    const note = await makeNote(config, { ...call, about, video }, notify);
+    if ((await save(writeNote, folder, name, note.text, fail)) === "written") return { file_name: name, ...note };
+    // The name was taken during the call. For a link, the note there is about the same video, so it is returned.
+    if (isLink) return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: note.attempts };
+    throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
+  };
+  // The note is written before the copy at Google is deleted: a slow delete cannot lose it.
+  return isLink ? writeNew(linkItem(parsed, about)) : withUpload(config, parsed, source, writeNew);
 }

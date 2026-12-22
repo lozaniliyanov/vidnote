@@ -503,7 +503,7 @@ test("replaceNote writes through a temporary file and leaves none, in success an
 
 test("a name that is not a plain note name throws", async () => {
   const folder = fresh();
-  for (const name of ["", "a/b.md", "..\\x.md", "a.txt", ".hidden.md", "../x.md"]) {
+  for (const name of ["", "a/b.md", "a\\b.md", "..\\x.md", "a.txt", ".hidden.md", "../x.md"]) {
     await assert.rejects(writeNote(folder, name, "x"), /name/, name);
   }
   assert.deepEqual(readdirSync(folder), []);

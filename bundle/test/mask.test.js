@@ -11,6 +11,7 @@ test("mask hides the key's value at the start, at the end and twice, and every A
     ["at the end", `the key is ${KEY}`, "the key is ***", KEY],
     ["twice", `${KEY} and ${KEY}`, "*** and ***", KEY],
     ["an AIza text, no key given", "bad key AIzaSyA-123_x here", "bad key AIza*** here", undefined],
+    ["a whole Google key that is not the user's", `key AIza${"Sy0-_".repeat(7)} end`, "key AIza*** end", KEY],
     ["an AIza text with a null key", "AIzaSyA-123", "AIza***", null],
     ["an AIza text with an empty key", "AIzaSyA-123", "AIza***", ""],
     ["an AIza text ends at a quote", 'key="AIzaSyA" ok', 'key="AIza***" ok', undefined],

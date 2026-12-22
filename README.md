@@ -84,8 +84,8 @@ asks the first model of that ranking. If that model is busy or its free calls fo
 answers, and Claude tells you which model wrote your note and why.
 
 When a lesser model wrote the note, say "absorb it again" later. vidnote asks only the models ranked above the one that
-wrote it, and replaces the note when one of them answers. This works for links. To have a note by the first model
-written again, delete its file.
+wrote it, or all of them when that one is no longer ranked, and replaces the note when one of them answers. This works
+for links. To have a note by the first model written again, delete its file.
 
 When every model is spent, vidnote names each one with its reason and says when to try again. Your saved notes stay as
 they are.
@@ -103,8 +103,8 @@ kept in `.vidnote/state.json` in your home folder.
 
 ## Privacy
 
-The video, or its link, and your question go to Google's Gemini with your key. For a link, vidnote also reads the title,
-the author, the length and the date from YouTube. The author of vidnote receives nothing.
+The video with its file name, or its link, and your question go to Google's Gemini with your key. For a link, vidnote
+also reads the title, the author, the length and the date from YouTube. The author of vidnote receives nothing.
 
 On the free tier, Google uses what you send to improve its products, and human reviewers may read it. On a paid key it
 does not use it for that (https://ai.google.dev/gemini-api/terms). The free limits differ by model and reset at midnight
@@ -113,8 +113,8 @@ Pacific time: see yours in Google AI Studio.
 ## Report a bug
 
 Start Claude Code with `claude --debug=mcp` and run the call again. vidnote's lines are in
-`~/.claude/debug/<session-id>.txt`: models, statuses, times, video ids and file names. Your key, your questions and the
-text of your notes are never in them.
+`~/.claude/debug/<session-id>.txt`: models, statuses, times, video ids and errors. Your key, your questions and the text
+of your notes are never in them.
 
 ## Terms
 

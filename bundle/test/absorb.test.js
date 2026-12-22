@@ -163,6 +163,20 @@ test("a watch page without the tags, and one that answers 404, give a note with 
   }
 });
 
+test("a file's note is written before the copy at Google is deleted", async () => {
+  await flow(async (ctx) => {
+    let there = null;
+    const remove = () => {
+      there = existsSync(join(ctx.folder, FILE_NOTE));
+      return { body: {} };
+    };
+    ctx.queueUpload({ remove });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+    await absorb(ctx.config(), { source: ctx.videoFile() }, noop);
+    assert.equal(there, true);
+  });
+});
+
 test("a file named by its extension alone keeps that name as the title", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload();
@@ -388,6 +402,18 @@ test("a refused chunk and a file name that is not files/<id> fail at step upload
         ctx.gemini.queue("POST", UPLOAD, { status: 400, body: { error: { code: 400, message: "chunk refused" } } });
       },
       /the chunk at 0 answered 400.*chunk refused/,
+    ],
+    [
+      "a file name that goes on after files/<id>",
+      (ctx) => {
+        start(ctx);
+        ctx.gemini.queue("POST", UPLOAD, { body: "" });
+        ctx.gemini.queue("POST", UPLOAD, { body: "" });
+        ctx.gemini.queue("POST", UPLOAD, {
+          body: { file: { name: "files/abc/../../models", uri: FILE_URI, state: "ACTIVE" } },
+        });
+      },
+      /names no file/,
     ],
     [
       "a file name outside files/<id>",

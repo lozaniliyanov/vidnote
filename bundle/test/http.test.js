@@ -43,6 +43,7 @@ test("an address outside the allowed bases is refused before any connection", as
       "another scheme": `https://127.0.0.1:${port}/v1beta/x`,
       "the base in the user part": `http://127.0.0.1:${port}@127.0.0.2:${port}/v1beta/x`,
       "a user part on the right host": `http://user@127.0.0.1:${port}/v1beta/x`,
+      "a password alone": `http://:pw@127.0.0.1:${port}/v1beta/x`,
       "a path that only starts with the base's path": `http://127.0.0.1:${port}/v1betax/x`,
       "a path outside the base's path": `http://127.0.0.1:${port}/upload/x`,
       "a path that climbs out of the base's path": `http://127.0.0.1:${port}/v1beta/../x`,

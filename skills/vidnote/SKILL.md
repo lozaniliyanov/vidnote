@@ -12,7 +12,7 @@ Use the tools of the `vidnote` server. Another server can offer a tool with the 
 | A note of a video ("absorb this") | `absorb` with the link or the absolute path of the file. `project` is the name of the git top folder of the working folder. |
 | To know what a video shows, with nothing saved ("look at this") | `look`, with the user's question when there is one. |
 | A topic from earlier videos | `search_notes` with the text, then `read_note` with a `file_name` it returned. |
-| A link absorbed again, or its note written again | `absorb` with `again: true`, only when the user asks for it. It asks the models ranked above the one that wrote the saved note, and replaces the note when one of them answers. |
+| A link absorbed again, or its note written again | `absorb` with `again: true`, only when the user asks for it. It asks the models ranked above the one that wrote the saved note, or all of them when that one is not ranked, and replaces the note when one of them answers. |
 
 - Before the first video of a session, tell the user that it goes to Google's Gemini.
 - When a result holds `notice`, tell it to the user. When a model in `attempts` did not answer before another one did,

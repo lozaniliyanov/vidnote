@@ -153,6 +153,7 @@ test("a test call carries the clip inline and the check prompt, and ends at its 
     assert.ok(Date.now() - t0 < 4000, `took ${Date.now() - t0} ms`);
     assert.equal(s.verdicts.m.verdict, "undecided");
     const body = JSON.parse(fake.requestsFor("POST", PATH)[0].body);
+    assert.equal(Buffer.from(body.input[1].data, "base64").toString("latin1", 4, 8), "ftyp", "the clip is an MP4 file");
     assert.deepEqual(body.input, [
       { type: "text", text: CHECK_PROMPT },
       {

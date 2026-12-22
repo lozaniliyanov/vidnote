@@ -30,9 +30,9 @@ export function answer(model, text = BODY, { video = true, list = "input_tokens_
     total_input_tokens: 10,
     total_output_tokens: 2,
     total_thought_tokens: 3,
-    input_tokens_by_modality: [{ modality: "TEXT", tokens: 3 }],
+    input_tokens_by_modality: [{ modality: "text", tokens: 3 }],
   };
-  if (video) usage[list] = [...(usage[list] ?? []), { modality: "VIDEO", tokens: 7 }];
+  if (video) usage[list] = [...(usage[list] ?? []), { modality: "video", tokens: 7 }];
   return {
     body: { status: "completed", model, steps: [{ type: "model_output", content: [{ type: "text", text }] }], usage },
   };

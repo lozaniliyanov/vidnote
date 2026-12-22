@@ -34,7 +34,7 @@ const TOOLS = [
       "Turn a YouTube link or a video file into a Markdown note, saved in the notes folder. Use it when the user wants a video absorbed " +
       "or a note of it; to only ask what a video shows, use look. The video goes to Google's Gemini with the user's own key. " +
       "A link that already has a saved note gives that note, with no request. To write the note of a link again, pass again: true: " +
-      "it asks only the models ranked above the one that wrote the saved note, and replaces that note only when a new one is written.",
+      "it asks only the models ranked above the one that wrote the saved note (all of them when that one is not ranked), and replaces that note only when a new one is written.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     schema: closed({
       source: text("source").describe("A YouTube link, or the absolute path of a video file (.mp4, .mov or .webm)"),

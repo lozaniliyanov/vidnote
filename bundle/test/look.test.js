@@ -118,6 +118,23 @@ test("a look that a later model answers returns the record of each attempt, with
   });
 });
 
+test("look asks in the plenty order when plenty_first is on, and a model past the attempt limit gives way", async () => {
+  await flow(async (ctx) => {
+    const { limits } = ctx.config();
+    ctx.gemini.queue("POST", INTERACTIONS, { delayMs: 60_000, body: "" });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
+    const config = ctx.config({ plentyFirst: true, limits: { ...limits, attemptMs: 300 } });
+    const r = await look(config, { source: LINK, from: 0, to: 5 }, noop);
+    assert.deepEqual(
+      r.attempts.map((a) => [a.model, a.result]),
+      [
+        ["gemini-b", "too slow"],
+        ["gemini-a", "answered"],
+      ],
+    );
+  });
+});
+
 test("a failed look names models and statuses only, with no text of the provider's answer", async () => {
   const secret = "the provider says something private";
   await flow(async (ctx) => {
