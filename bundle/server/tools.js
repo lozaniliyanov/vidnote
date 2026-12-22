@@ -2,8 +2,15 @@
 import { z } from "zod";
 import { Failure, Refusal, failureText } from "./failure.js";
 
-const text = (name) => z.string({ invalid_type_error: `${name} must be a string` }).refine((s) => s.trim() !== "", { message: `${name} must not be blank` });
-const seconds = (name) => z.number({ invalid_type_error: `${name} must be a whole number of seconds` }).int(`${name} must be a whole number of seconds`).min(0, `${name} must be 0 or more`);
+const text = (name) =>
+  z
+    .string({ invalid_type_error: `${name} must be a string` })
+    .refine((s) => s.trim() !== "", { message: `${name} must not be blank` });
+const seconds = (name) =>
+  z
+    .number({ invalid_type_error: `${name} must be a whole number of seconds` })
+    .int(`${name} must be a whole number of seconds`)
+    .min(0, `${name} must be 0 or more`);
 const order = z.enum(["best", "plenty"], { errorMap: () => ({ message: "order must be best or plenty" }) });
 
 // zod drops unknown arguments silently by default; strict() refuses them and names them.
@@ -32,15 +39,27 @@ const TOOLS = [
     schema: closed({
       source: text("source").describe("A YouTube link, or the absolute path of a video file (.mp4, .mov or .webm)"),
       project: text("project").optional().describe("The project the note belongs to, written to its header as given"),
-      order: order.optional().describe("Which models this call asks first: best (the best notes) or plenty (the most free calls a day). Left out, the user's setting decides"),
-      again: z.boolean({ invalid_type_error: "again must be true or false" }).optional().describe("true writes the saved note of a link again; only when the user asks for it, only for a link, and not with order plenty"),
+      order: order
+        .optional()
+        .describe(
+          "Which models this call asks first: best (the best notes) or plenty (the most free calls a day). Left out, the user's setting decides",
+        ),
+      again: z
+        .boolean({ invalid_type_error: "again must be true or false" })
+        .optional()
+        .describe(
+          "true writes the saved note of a link again; only when the user asks for it, only for a link, and not with order plenty",
+        ),
     }),
     output: closed({
       file_name: z.string().describe("The note's file name in the notes folder"),
       text: z.string().describe("The whole note"),
       model: z.string().optional().describe("The model that wrote the note; absent when a saved note names none"),
       attempts,
-      notice: z.string().optional().describe("One line to tell the user: better models did not answer, and how to ask them again"),
+      notice: z
+        .string()
+        .optional()
+        .describe("One line to tell the user: better models did not answer, and how to ask them again"),
     }),
   },
   {
@@ -55,7 +74,11 @@ const TOOLS = [
       question: text("question").optional().describe("A question to answer from what the video shows"),
       from: seconds("from").optional().describe("The start of the range, in whole seconds; comes with to"),
       to: seconds("to").optional().describe("The end of the range, in whole seconds; comes with from"),
-      order: order.optional().describe("Which models this call asks first: best (the best answers) or plenty (the most free calls a day). Left out, the user's setting decides"),
+      order: order
+        .optional()
+        .describe(
+          "Which models this call asks first: best (the best answers) or plenty (the most free calls a day). Left out, the user's setting decides",
+        ),
     }),
     output: closed({
       description: z.string(),

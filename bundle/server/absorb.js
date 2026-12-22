@@ -16,7 +16,9 @@ const cannotRead = (what, fail) => (error) => {
 
 // Reads a saved note. `model` is left out when the note's header names none.
 async function readSaved(folder, name, fail) {
-  const text = await readFile(join(folder, name), "utf8").catch(cannotRead(`the note ${name} in the notes folder ${folder}`, fail));
+  const text = await readFile(join(folder, name), "utf8").catch(
+    cannotRead(`the note ${name} in the notes folder ${folder}`, fail),
+  );
   const model = readHeader(text)?.model;
   return model === undefined ? { file_name: name, text } : { file_name: name, text, model };
 }
@@ -25,8 +27,11 @@ async function readSaved(folder, name, fail) {
 // regular file whose header names this link: a symbolic link could point to a file outside the folder. The failure
 // shows no text of any other file.
 async function inPlace(folder, name, link, fail) {
-  const notThis = () => fail(`the name ${name} in the notes folder ${folder} is taken by something that is not the note of this link`);
-  const info = await lstat(join(folder, name)).catch(cannotRead(`the note ${name} in the notes folder ${folder}`, fail));
+  const notThis = () =>
+    fail(`the name ${name} in the notes folder ${folder} is taken by something that is not the note of this link`);
+  const info = await lstat(join(folder, name)).catch(
+    cannotRead(`the note ${name} in the notes folder ${folder}`, fail),
+  );
   if (!info.isFile()) throw notThis();
   const note = await readSaved(folder, name, fail);
   if (readHeader(note.text)?.link !== link) throw notThis();
@@ -79,9 +84,12 @@ async function describe(config, parsed, source) {
 async function makeNote(config, { source, parsed, now, project, order, again, upTo }, notify) {
   const about = await describe(config, parsed, source);
   const prompt = { type: "text", text: readPrompt("absorb.md") };
-  const watch = (video) => ask(config, { orderChoice: order, again, upTo, parts: [prompt, video], source, keepProviderText: true, notify });
+  const watch = (video) =>
+    ask(config, { orderChoice: order, again, upTo, parts: [prompt, video], source, keepProviderText: true, notify });
   const isLink = parsed.kind === "link";
-  const answer = isLink ? await watch(linkItem(parsed, { lengthSeconds: about.lengthSeconds })) : await withUpload(config, parsed, source, watch);
+  const answer = isLink
+    ? await watch(linkItem(parsed, { lengthSeconds: about.lengthSeconds }))
+    : await withUpload(config, parsed, source, watch);
   const { model, attempts, notice } = answer;
   const body = checkBody(answer.text, source);
   const text = noteText(header({ ...about, absorbed: localDate(now), project, model }), body);
@@ -107,7 +115,11 @@ async function writeAgain(config, call, folder, name, fail, notify) {
     return { file_name: name, ...note };
   } catch (error) {
     if (!(error instanceof Failure)) throw error;
-    throw new Failure({ step: error.step, source: error.source, detail: `${endSentence(error.detail)} The saved note ${name} stays.` });
+    throw new Failure({
+      step: error.step,
+      source: error.source,
+      detail: `${endSentence(error.detail)} The saved note ${name} stays.`,
+    });
   }
 }
 
@@ -126,12 +138,15 @@ export async function absorb(config, { source, project, order, again = false }, 
   if (folder === null) throw fail(config.notesFolderError);
   const call = { source, parsed, now, project, order, again };
 
-  const saved = isLink ? await findNoteOfLink(folder, parsed.id).catch(cannotRead(`the notes folder ${folder}`, fail)) : null;
+  const saved = isLink
+    ? await findNoteOfLink(folder, parsed.id).catch(cannotRead(`the notes folder ${folder}`, fail))
+    : null;
   if (saved !== null && again) return writeAgain(config, call, folder, saved, fail, notify);
   if (saved !== null) return { ...(await readSaved(folder, saved, fail)), attempts: [] };
 
   const name = noteName(parsed, now);
-  if (!isLink && (await taken(folder, name, fail))) throw refuse(`the note ${name} is already in the notes folder ${folder}`);
+  if (!isLink && (await taken(folder, name, fail)))
+    throw refuse(`the note ${name} is already in the notes folder ${folder}`);
   await checkFolder(folder, fail);
   const note = await makeNote(config, call, notify);
   if ((await save(writeNote, folder, name, note.text, fail)) === "written") return { file_name: name, ...note };

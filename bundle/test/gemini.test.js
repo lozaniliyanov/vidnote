@@ -2,7 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { startFakeServer } from "./fake-server.js";
-import { attemptRecords, callModels, listModels, failureText, nextPacificMidnight, noticeText, localTime } from "../server/gemini.js";
+import {
+  attemptRecords,
+  callModels,
+  listModels,
+  failureText,
+  nextPacificMidnight,
+  noticeText,
+  localTime,
+} from "../server/gemini.js";
 
 const KEY = "AIzaFakeKeyForTheTests0123456789";
 const NOW = new Date("2026-12-20T10:00:00.000Z");
@@ -29,7 +37,13 @@ const answer = (model, text = "Ok.") => ({
 const error = (code, message) => ({ error: { code, message } });
 
 function config(fake, logs = []) {
-  return { key: KEY, geminiBaseUrl: fake.baseUrl, limits: { listPageMs: 1000 }, now: () => NOW, log: (t) => logs.push(t) };
+  return {
+    key: KEY,
+    geminiBaseUrl: fake.baseUrl,
+    limits: { listPageMs: 1000 },
+    now: () => NOW,
+    log: (t) => logs.push(t),
+  };
 }
 
 async function withServer(fn) {
@@ -70,7 +84,9 @@ test("a completed answer gives its text, model and usage; the request carries th
 });
 
 test("the next model is taken after each failure that moves on", async () => {
-  const incomplete = (code) => ({ body: { status: "failed", model: "gemini-a", errors: [{ code, message: "it stopped" }] } });
+  const incomplete = (code) => ({
+    body: { status: "failed", model: "gemini-a", errors: [{ code, message: "it stopped" }] },
+  });
   const rows = [
     ["503", fixture("gemini-503-busy.json"), "busy"],
     ["500", { status: 500, body: error("internal", "x") }, "busy"],
@@ -79,7 +95,11 @@ test("the next model is taken after each failure that moves on", async () => {
     ["a lost connection", { drop: true }, "busy"],
     ["404", { status: 404, ...fixture("gemini-404.json") }, "gone"],
     ["429", { status: 429, ...fixture("gemini-429-rate-limit.json") }, "limit"],
-    ["400 recitation: Google blocked this model's answer", { status: 400, ...fixture("gemini-400-recitation.json") }, "recitation"],
+    [
+      "400 recitation: Google blocked this model's answer",
+      { status: 400, ...fixture("gemini-400-recitation.json") },
+      "recitation",
+    ],
     ["a passed limit", { delayMs: 60_000, body: answer("gemini-a") }, "timeout"],
     ["a 200 with no text", { body: { ...answer("gemini-a", "  ") } }, "item"],
     ["a 200 that is not JSON", { body: "<html>" }, "item"],
@@ -100,19 +120,33 @@ test("the next model is taken after each failure that moves on", async () => {
       assert.equal(r.attempts.length, 1, what);
       assert.equal(r.attempts[0].model, "gemini-a", what);
       assert.equal(r.attempts[0].kind, kind, what);
-      assert.deepEqual(fake.requestsFor("POST", PATH).map((q) => JSON.parse(q.body).model), ["gemini-a", "gemini-b"], what);
+      assert.deepEqual(
+        fake.requestsFor("POST", PATH).map((q) => JSON.parse(q.body).model),
+        ["gemini-a", "gemini-b"],
+        what,
+      );
     });
   }
 });
 
 test("a 200 that did not complete is read by its error code, like the matching HTTP status", async () => {
   await withServer(async (fake) => {
-    fake.queue("POST", PATH, { headers: { "retry-after": "30" }, body: { status: "failed", error: { code: "service_unavailable", message: "busy" } } });
+    fake.queue("POST", PATH, {
+      headers: { "retry-after": "30" },
+      body: { status: "failed", error: { code: "service_unavailable", message: "busy" } },
+    });
     fake.queue("POST", PATH, { body: { status: "failed", errors: [{ code: "quota_exceeded", message: "spent" }] } });
     fake.queue("POST", PATH, { body: { status: "failed", errors: [{ code: "not_found", message: "gone" }] } });
     const r = await call(fake, ["a", "b", "c"]);
     assert.equal(r.ok, false);
-    assert.deepEqual(r.attempts.map((a) => [a.kind, a.status]), [["busy", "200 service_unavailable"], ["limit", "200 quota_exceeded"], ["gone", "200 not_found"]]);
+    assert.deepEqual(
+      r.attempts.map((a) => [a.kind, a.status]),
+      [
+        ["busy", "200 service_unavailable"],
+        ["limit", "200 quota_exceeded"],
+        ["gone", "200 not_found"],
+      ],
+    );
     assert.deepEqual(r.attempts[0].retryAfter, new Date(NOW.getTime() + 30_000));
     assert.deepEqual(r.attempts[1].reset, MIDNIGHT);
   });
@@ -120,12 +154,37 @@ test("a 200 that did not complete is read by its error code, like the matching H
 
 test("the call ends with no other model after a 400, another status, or a 403 whose key check answers 200", async () => {
   const rows = [
-    ["400", { status: 400, ...fixture("gemini-400.json") }, null, /gemini-a: 400 invalid_request: Unknown parameter 'zzz'/],
+    [
+      "400",
+      { status: 400, ...fixture("gemini-400.json") },
+      null,
+      /gemini-a: 400 invalid_request: Unknown parameter 'zzz'/,
+    ],
     ["418", { status: 418, body: "teapot" }, null, /gemini-a: 418/],
-    ["a redirect", { status: 302, headers: { location: "http://127.0.0.1:1/elsewhere" }, body: "" }, null, /gemini-a: 302/],
-    ["403, key good", { status: 403, ...fixture("gemini-403.json") }, { body: { models: [] } }, /Google cannot open the video/],
-    ["401, key good", { status: 401, body: error("authentication", "no") }, { body: { models: [] } }, /Google cannot open the video/],
-    ["403, the key check answers 500", { status: 403, body: error("permission_denied", "no") }, { status: 500, body: "" }, /gemini-a: 403 refused, the key check answered 500/],
+    [
+      "a redirect",
+      { status: 302, headers: { location: "http://127.0.0.1:1/elsewhere" }, body: "" },
+      null,
+      /gemini-a: 302/,
+    ],
+    [
+      "403, key good",
+      { status: 403, ...fixture("gemini-403.json") },
+      { body: { models: [] } },
+      /Google cannot open the video/,
+    ],
+    [
+      "401, key good",
+      { status: 401, body: error("authentication", "no") },
+      { body: { models: [] } },
+      /Google cannot open the video/,
+    ],
+    [
+      "403, the key check answers 500",
+      { status: 403, body: error("permission_denied", "no") },
+      { status: 500, body: "" },
+      /gemini-a: 403 refused, the key check answered 500/,
+    ],
   ];
   for (const [what, first, probe, detail] of rows) {
     await withServer(async (fake) => {
@@ -137,7 +196,11 @@ test("the call ends with no other model after a 400, another status, or a 403 wh
       assert.equal(r.step, "gemini", what);
       assert.match(r.detail, detail, what);
       assert.equal(fake.requestsFor("POST", PATH).length, 1, what);
-      assert.deepEqual(r.attempts.map((a) => [a.model, a.kind]), [["gemini-a", "item"]], what);
+      assert.deepEqual(
+        r.attempts.map((a) => [a.model, a.kind]),
+        [["gemini-a", "item"]],
+        what,
+      );
       if (probe) assert.equal(fake.requestsFor("GET", "/v1beta/models")[0].headers["x-goog-api-key"], KEY, what);
     });
   }
@@ -149,14 +212,34 @@ test("an attempt that ends the call names the failed attempts before it, each wi
   const badRequest = { status: 400, ...fixture("gemini-400.json") };
   const refused = { status: 403, ...fixture("gemini-403.json") };
   const rows = [
-    ["an item after two failed attempts", [daily, busy, badRequest], null, "gemini",
-      "c: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: the daily count is spent; b: busy."],
-    ["an item after a blocked answer", [{ status: 400, ...fixture("gemini-400-recitation.json") }, badRequest], null, "gemini",
-      "b: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: Google blocked its answer (recitation)."],
-    ["the video refused with the key good, after a busy attempt", [busy, refused], { body: { models: [] } }, "gemini",
-      "Google cannot open the video: b answered 403 permission_denied, and the key is good. Tried before it: a: busy."],
-    ["a refused key after a busy attempt", [busy, refused], { status: 403, body: "" }, "key",
-      "Google refused the key: change the setting gemini_api_key in the plugin's settings (b: 403 permission_denied: Your API key lacks permission for this resource). Tried before it: a: busy."],
+    [
+      "an item after two failed attempts",
+      [daily, busy, badRequest],
+      null,
+      "gemini",
+      "c: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: the daily count is spent; b: busy.",
+    ],
+    [
+      "an item after a blocked answer",
+      [{ status: 400, ...fixture("gemini-400-recitation.json") }, badRequest],
+      null,
+      "gemini",
+      "b: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: Google blocked its answer (recitation).",
+    ],
+    [
+      "the video refused with the key good, after a busy attempt",
+      [busy, refused],
+      { body: { models: [] } },
+      "gemini",
+      "Google cannot open the video: b answered 403 permission_denied, and the key is good. Tried before it: a: busy.",
+    ],
+    [
+      "a refused key after a busy attempt",
+      [busy, refused],
+      { status: 403, body: "" },
+      "key",
+      "Google refused the key: change the setting gemini_api_key in the plugin's settings (b: 403 permission_denied: Your API key lacks permission for this resource). Tried before it: a: busy.",
+    ],
     ["an ending first attempt", [badRequest], null, "gemini", "a: 400 invalid_request: Unknown parameter 'zzz'."],
   ];
   for (const [what, answers, probe, step, detail] of rows) {
@@ -175,14 +258,50 @@ test("an attempt that ends the call names the failed attempts before it, each wi
 
 test("a 429 is not_free, a daily limit until midnight Pacific, or a limit until Retry-After or for a minute", async () => {
   const rows = [
-    ["limit: 0 on Free Tier, read before per day", error("too_many_requests", "Quota exceeded (limit: 0 requests per day on Free Tier)"), { "retry-after": "5" }, "not_free", null],
-    ["limit: 0 without Free Tier is a limit", error("too_many_requests", "limit: 0 requests per minute"), { "retry-after": "5" }, "limit", new Date(NOW.getTime() + 5_000)],
+    [
+      "limit: 0 on Free Tier, read before per day",
+      error("too_many_requests", "Quota exceeded (limit: 0 requests per day on Free Tier)"),
+      { "retry-after": "5" },
+      "not_free",
+      null,
+    ],
+    [
+      "limit: 0 without Free Tier is a limit",
+      error("too_many_requests", "limit: 0 requests per minute"),
+      { "retry-after": "5" },
+      "limit",
+      new Date(NOW.getTime() + 5_000),
+    ],
     ["the code quota_exceeded", error("quota_exceeded", "spent"), { "retry-after": "5" }, "limit", MIDNIGHT],
-    ["per day in another letter case", error("too_many_requests", "limit: 20 requests PER DAY"), { "retry-after": "5" }, "limit", MIDNIGHT],
-    ["the recorded daily answer, Retry-After not read", fixture("gemini-429-daily.json").body, fixture("gemini-429-daily.json").headers, "limit", MIDNIGHT],
-    ["Retry-After in whole seconds", error("too_many_requests", "limit: 15 requests per minute"), { "retry-after": "44" }, "limit", new Date(NOW.getTime() + 44_000)],
+    [
+      "per day in another letter case",
+      error("too_many_requests", "limit: 20 requests PER DAY"),
+      { "retry-after": "5" },
+      "limit",
+      MIDNIGHT,
+    ],
+    [
+      "the recorded daily answer, Retry-After not read",
+      fixture("gemini-429-daily.json").body,
+      fixture("gemini-429-daily.json").headers,
+      "limit",
+      MIDNIGHT,
+    ],
+    [
+      "Retry-After in whole seconds",
+      error("too_many_requests", "limit: 15 requests per minute"),
+      { "retry-after": "44" },
+      "limit",
+      new Date(NOW.getTime() + 44_000),
+    ],
     ["no Retry-After", error("rate_limit_exceeded", "x"), {}, "limit", new Date(NOW.getTime() + 60_000)],
-    ["Retry-After not in seconds", error("rate_limit_exceeded", "x"), { "retry-after": "Sun, 06 Dec 2026 21:09:14 GMT" }, "limit", new Date(NOW.getTime() + 60_000)],
+    [
+      "Retry-After not in seconds",
+      error("rate_limit_exceeded", "x"),
+      { "retry-after": "Sun, 06 Dec 2026 21:09:14 GMT" },
+      "limit",
+      new Date(NOW.getTime() + 60_000),
+    ],
   ];
   for (const [what, body, headers, kind, reset] of rows) {
     await withServer(async (fake) => {
@@ -241,7 +360,13 @@ test("an attempt ends at its limit and the next model is taken; onAttempt is cal
     const r = await call(fake, ["gemini-a", "gemini-b", "gemini-c"], { limitMs: 1000, onAttempt: (a) => seen.push(a) });
     assert.ok(Date.now() - t0 < 4000, `took ${Date.now() - t0} ms`);
     assert.equal(r.model, "gemini-c");
-    assert.deepEqual(r.attempts.map((a) => [a.kind, a.status]), [["timeout", "timeout"], ["busy", "503 service_unavailable"]]);
+    assert.deepEqual(
+      r.attempts.map((a) => [a.kind, a.status]),
+      [
+        ["timeout", "timeout"],
+        ["busy", "503 service_unavailable"],
+      ],
+    );
     assert.deepEqual(seen, [
       { model: "gemini-a", number: 1, total: 3 },
       { model: "gemini-b", number: 2, total: 3 },
@@ -264,11 +389,20 @@ test("attemptRecords gives each attempt in the order made: the model asked, the 
     fake.queue("POST", PATH, after(131_000, { body: answer("gemini-c-001") }));
     const r = await callModels(
       { ...config(fake), now: () => new Date(clock) },
-      { order: ["gemini-a", "gemini-b", "gemini-c"], parts: PARTS, limitMs: 1000, keepProviderText: true, onAttempt: () => {} },
+      {
+        order: ["gemini-a", "gemini-b", "gemini-c"],
+        parts: PARTS,
+        limitMs: 1000,
+        keepProviderText: true,
+        onAttempt: () => {},
+      },
     );
     assert.equal(r.ok, true);
     assert.equal(r.model, "gemini-c-001");
-    assert.deepEqual(r.attempts.map((a) => a.seconds), [4, 13]);
+    assert.deepEqual(
+      r.attempts.map((a) => a.seconds),
+      [4, 13],
+    );
     assert.deepEqual(attemptRecords(r), [
       { model: "gemini-a", result: "busy", seconds: 4 },
       { model: "gemini-b", result: "the daily count is spent", seconds: 13 },
@@ -281,17 +415,24 @@ test("without keepProviderText, a failed attempt gives its model and status only
   await withServer(async (fake) => {
     const logs = [];
     fake.queue("POST", PATH, { status: 429, body: error("too_many_requests", "secret words per day") });
-    fake.queue("POST", PATH, { status: 503, headers: { "retry-after": "30" }, body: error("service_unavailable", "secret words") });
+    fake.queue("POST", PATH, {
+      status: 503,
+      headers: { "retry-after": "30" },
+      body: error("service_unavailable", "secret words"),
+    });
     fake.queue("POST", PATH, { drop: true });
     fake.queue("POST", PATH, { status: 400, body: error("invalid_request", "secret words") });
     const r = await call(fake, ["a", "b", "c", "d"], { keepProviderText: false, logs });
     assert.equal(r.ok, false);
-    assert.deepEqual(r.attempts.map((a) => [a.model, a.status, a.text]), [
-      ["a", "429 too_many_requests", ""],
-      ["b", "503 service_unavailable", ""],
-      ["c", "connection failed", ""],
-      ["d", "400 invalid_request", ""],
-    ]);
+    assert.deepEqual(
+      r.attempts.map((a) => [a.model, a.status, a.text]),
+      [
+        ["a", "429 too_many_requests", ""],
+        ["b", "503 service_unavailable", ""],
+        ["c", "connection failed", ""],
+        ["d", "400 invalid_request", ""],
+      ],
+    );
     assert.equal(r.detail, "d: 400 invalid_request. Tried before it: a: the daily count is spent; b: busy; c: busy.");
     for (const line of [r.detail, ...logs]) assert.doesNotMatch(line, /secret/);
     assert.equal(logs.length, 4);
@@ -314,7 +455,11 @@ test("a provider's message that holds the key comes back masked", async () => {
 test("when every model failed, the detail names each model with its reason and the earliest time to retry", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", PATH, { status: 429, ...fixture("gemini-429-daily.json") });
-    fake.queue("POST", PATH, { status: 503, headers: { "retry-after": "30" }, body: error("service_unavailable", "x") });
+    fake.queue("POST", PATH, {
+      status: 503,
+      headers: { "retry-after": "30" },
+      body: error("service_unavailable", "x"),
+    });
     const r = await call(fake, ["a", "b"]);
     assert.equal(r.ok, false);
     assert.equal(r.step, "gemini");
@@ -324,7 +469,16 @@ test("when every model failed, the detail names each model with its reason and t
   });
 });
 
-const attempt = (model, kind, extra = {}) => ({ model, kind, daily: false, status: "x", reset: null, retryAfter: null, text: "", ...extra });
+const attempt = (model, kind, extra = {}) => ({
+  model,
+  kind,
+  daily: false,
+  status: "x",
+  reset: null,
+  retryAfter: null,
+  text: "",
+  ...extra,
+});
 
 test("each kind of failure has its own words in the failure text", () => {
   const rows = [
@@ -359,7 +513,10 @@ test("a failed attempt's record gives its reason in the same words as the failur
     const [record, ...rest] = attemptRecords({ ok: false, attempts: [{ ...a, seconds: 2 }] });
     assert.deepEqual(rest, [], a.kind);
     assert.deepEqual(Object.keys(record), ["model", "result", "seconds"], a.kind);
-    assert.ok(failureText([a], true).startsWith(`every model failed: m: ${record.result}.`), `${a.kind}: ${record.result}`);
+    assert.ok(
+      failureText([a], true).startsWith(`every model failed: m: ${record.result}.`),
+      `${a.kind}: ${record.result}`,
+    );
     assert.notEqual(record.result, "answered", a.kind);
     seen.add(record.result);
   }
@@ -368,27 +525,65 @@ test("a failed attempt's record gives its reason in the same words as the failur
 
 test("the notice names the better models that failed and may answer later, in the order tried; else it is null", () => {
   const BEST = ["gemini-a", "gemini-b", "gemini-c"];
-  const line = (model, names) => `${model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`;
+  const line = (model, names) =>
+    `${model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`;
   // `asked` is the model asked, `model` the name in Google's answer.
-  const answered = (asked, attempts, model = asked) => ({ ok: true, text: "Ok.", model, usage: {}, asked, seconds: 1, attempts });
+  const answered = (asked, attempts, model = asked) => ({
+    ok: true,
+    text: "Ok.",
+    model,
+    usage: {},
+    asked,
+    seconds: 1,
+    attempts,
+  });
   const rows = [
-    ["two busy names above", answered("gemini-c", [attempt("gemini-a", "busy"), attempt("gemini-b", "busy")]),
-      line("gemini-c", "gemini-a (busy), gemini-b (busy)")],
-    ["a spent daily count and a slow name above", answered("gemini-c", [attempt("gemini-a", "limit", { daily: true, reset: MIDNIGHT }), attempt("gemini-b", "timeout")]),
-      line("gemini-c", "gemini-a (the daily count is spent), gemini-b (too slow)")],
-    ["a count spent for now above", answered("gemini-b", [attempt("gemini-a", "limit", { reset: MIDNIGHT })]),
-      line("gemini-b", "gemini-a (a count is spent for now)")],
-    ["a name no longer offered and one not on the free tier above", answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "not_free")]), null],
+    [
+      "two busy names above",
+      answered("gemini-c", [attempt("gemini-a", "busy"), attempt("gemini-b", "busy")]),
+      line("gemini-c", "gemini-a (busy), gemini-b (busy)"),
+    ],
+    [
+      "a spent daily count and a slow name above",
+      answered("gemini-c", [
+        attempt("gemini-a", "limit", { daily: true, reset: MIDNIGHT }),
+        attempt("gemini-b", "timeout"),
+      ]),
+      line("gemini-c", "gemini-a (the daily count is spent), gemini-b (too slow)"),
+    ],
+    [
+      "a count spent for now above",
+      answered("gemini-b", [attempt("gemini-a", "limit", { reset: MIDNIGHT })]),
+      line("gemini-b", "gemini-a (a count is spent for now)"),
+    ],
+    [
+      "a name no longer offered and one not on the free tier above",
+      answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "not_free")]),
+      null,
+    ],
     ["a name above that gave no answer", answered("gemini-b", [attempt("gemini-a", "item")]), null],
     ["a name above whose answer Google blocked", answered("gemini-b", [attempt("gemini-a", "recitation")]), null],
-    ["only the names that may answer later are listed", answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "busy")]),
-      line("gemini-c", "gemini-b (busy)")],
-    ["failed names below the answering one", answered("gemini-a", [attempt("gemini-c", "busy"), attempt("gemini-b", "busy")]), null],
-    ["a failed name below and one above", answered("gemini-b", [attempt("gemini-c", "busy"), attempt("gemini-a", "busy")]),
-      line("gemini-b", "gemini-a (busy)")],
+    [
+      "only the names that may answer later are listed",
+      answered("gemini-c", [attempt("gemini-a", "gone"), attempt("gemini-b", "busy")]),
+      line("gemini-c", "gemini-b (busy)"),
+    ],
+    [
+      "failed names below the answering one",
+      answered("gemini-a", [attempt("gemini-c", "busy"), attempt("gemini-b", "busy")]),
+      null,
+    ],
+    [
+      "a failed name below and one above",
+      answered("gemini-b", [attempt("gemini-c", "busy"), attempt("gemini-a", "busy")]),
+      line("gemini-b", "gemini-a (busy)"),
+    ],
     // The place in the order is that of the model asked; the text gives the name in Google's answer.
-    ["an answer under another name than the name asked", answered("gemini-c", [attempt("gemini-a", "busy")], "gemini-c-001"),
-      line("gemini-c-001", "gemini-a (busy)")],
+    [
+      "an answer under another name than the name asked",
+      answered("gemini-c", [attempt("gemini-a", "busy")], "gemini-c-001"),
+      line("gemini-c-001", "gemini-a (busy)"),
+    ],
     ["an answering name that best does not hold", answered("gemini-x", [attempt("gemini-a", "busy")]), null],
     ["a failed name that best does not hold", answered("gemini-c", [attempt("gemini-x", "busy")]), null],
     ["the first attempt answering", answered("gemini-a", []), null],
@@ -400,9 +595,21 @@ test("the time to retry is the earliest of a limit's reset and a busy answer's R
   const early = new Date("2026-12-20T10:00:30.000Z");
   const late = new Date("2026-12-20T10:05:00.000Z");
   const rows = [
-    ["a busy answer's Retry-After first", [attempt("a", "limit", { reset: late }), attempt("b", "busy", { retryAfter: early })], early],
-    ["a limit's reset first", [attempt("a", "busy", { retryAfter: late }), attempt("b", "limit", { reset: early })], early],
-    ["a timeout and a gone give no time", [attempt("a", "timeout"), attempt("b", "gone"), attempt("c", "limit", { reset: late })], late],
+    [
+      "a busy answer's Retry-After first",
+      [attempt("a", "limit", { reset: late }), attempt("b", "busy", { retryAfter: early })],
+      early,
+    ],
+    [
+      "a limit's reset first",
+      [attempt("a", "busy", { retryAfter: late }), attempt("b", "limit", { reset: early })],
+      early,
+    ],
+    [
+      "a timeout and a gone give no time",
+      [attempt("a", "timeout"), attempt("b", "gone"), attempt("c", "limit", { reset: late })],
+      late,
+    ],
   ];
   for (const [what, attempts, time] of rows) {
     const text = failureText(attempts, true);
@@ -418,7 +625,10 @@ test("when Google gave no time to retry, the failure text says so", () => {
 });
 
 test("Google's message is shown only for a limit, and only with keepProviderText", () => {
-  const a = [attempt("a", "limit", { daily: true, reset: MIDNIGHT, text: "limit: 20 requests per day on Free Tier" }), attempt("b", "busy", { text: "high demand" })];
+  const a = [
+    attempt("a", "limit", { daily: true, reset: MIDNIGHT, text: "limit: 20 requests per day on Free Tier" }),
+    attempt("b", "busy", { text: "high demand" }),
+  ];
   const shown = failureText(a, true);
   assert.match(shown, /a: the daily count is spent \(Google: limit: 20 requests per day on Free Tier\)/);
   assert.doesNotMatch(shown, /high demand/);
@@ -429,10 +639,18 @@ test("Google's message is shown only for a limit, and only with keepProviderText
 
 test("the models list is read page by page, each name without its prefix", async () => {
   await withServer(async (fake) => {
-    fake.queue("GET", "/v1beta/models", { body: { models: [{ name: "models/a", supportedGenerationMethods: ["generateContent"] }], nextPageToken: "p2" } });
+    fake.queue("GET", "/v1beta/models", {
+      body: { models: [{ name: "models/a", supportedGenerationMethods: ["generateContent"] }], nextPageToken: "p2" },
+    });
     fake.queue("GET", "/v1beta/models", { body: { models: [{ name: "models/b" }] } });
     const r = await listModels(config(fake));
-    assert.deepEqual(r, { ok: true, models: [{ name: "a", methods: ["generateContent"] }, { name: "b", methods: [] }] });
+    assert.deepEqual(r, {
+      ok: true,
+      models: [
+        { name: "a", methods: ["generateContent"] },
+        { name: "b", methods: [] },
+      ],
+    });
     const [p1, p2] = fake.requestsFor("GET", "/v1beta/models");
     assert.deepEqual(p1.query, { pageSize: "1000" });
     assert.deepEqual(p2.query, { pageSize: "1000", pageToken: "p2" });
@@ -442,7 +660,10 @@ test("the models list is read page by page, each name without its prefix", async
     fake.queue("GET", "/v1beta/models", fixture("gemini-models-list.json"));
     const r = await listModels(config(fake));
     assert.equal(r.models.length, 70);
-    assert.deepEqual(r.models.find((m) => m.name === "genie-4"), { name: "genie-4", methods: [] });
+    assert.deepEqual(
+      r.models.find((m) => m.name === "genie-4"),
+      { name: "genie-4", methods: [] },
+    );
   });
 });
 

@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, existsSync, statSync, readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+  symlinkSync,
+  chmodSync,
+  existsSync,
+  statSync,
+  readFileSync,
+} from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,7 +98,13 @@ test("each refused link is refused at step source and named", () => {
     ["nothing after the scheme", "https://"],
   ];
   for (const [name, text] of rows) {
-    refused(() => parseSource(text), text, text.startsWith("http") ? /is not a YouTube link that vidnote takes: ./ : /is not a video file that vidnote takes: ./);
+    refused(
+      () => parseSource(text),
+      text,
+      text.startsWith("http")
+        ? /is not a YouTube link that vidnote takes: ./
+        : /is not a video file that vidnote takes: ./,
+    );
   }
 });
 
@@ -112,7 +128,11 @@ function file(name, content = "x") {
 }
 
 test("checkFile accepts .mp4, .MOV and .WebM and gives the MIME type", () => {
-  for (const [name, mime] of [["ok.mp4", "video/mp4"], ["OK.MOV", "video/quicktime"], ["ok.WebM", "video/webm"]]) {
+  for (const [name, mime] of [
+    ["ok.mp4", "video/mp4"],
+    ["OK.MOV", "video/quicktime"],
+    ["ok.WebM", "video/webm"],
+  ]) {
     const path = file(name);
     assert.deepEqual(checkFile(parseSource(path)), { kind: "file", path, mime }, name);
   }
@@ -155,7 +175,11 @@ test("a file that is not a regular file, such as a FIFO named x.mp4, is refused"
 });
 
 test("a file that cannot be read is refused", { skip: NO_POSIX_MODES }, () => {
-  assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from reading; run the suite as a normal user");
+  assert.notEqual(
+    process.getuid(),
+    0,
+    "this test cannot hold as root: chmod does not stop root from reading; run the suite as a normal user",
+  );
   const path = file("locked.mp4");
   chmodSync(path, 0o000);
   refused(() => checkFile(parseSource(path)), path, /cannot be read/);

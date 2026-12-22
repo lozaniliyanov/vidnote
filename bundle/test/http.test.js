@@ -16,7 +16,13 @@ test("a request under an allowed base gives the status, the headers and the text
   await withServer(async (fake) => {
     fake.queue("POST", "/v1beta/x", { status: 201, headers: { "x-one": "1" }, body: "made" });
     const r = await request(
-      { method: "POST", url: `${fake.baseUrl}/v1beta/x?a=1`, headers: { "content-type": "application/json" }, body: '{"k":1}', limitMs: 2000 },
+      {
+        method: "POST",
+        url: `${fake.baseUrl}/v1beta/x?a=1`,
+        headers: { "content-type": "application/json" },
+        body: '{"k":1}',
+        limitMs: 2000,
+      },
       [`${fake.baseUrl}/v1beta`],
     );
     assert.equal(r.status, 201);
@@ -44,14 +50,23 @@ test("an address outside the allowed bases is refused before any connection", as
     };
     for (const [what, url] of Object.entries(rows)) {
       assert.equal(isAllowed(url, [base]), false, what);
-      await assert.rejects(request({ method: "GET", url, limitMs: 1000 }, [base]), (e) => e instanceof AddressRefused && e.message.includes(url), what);
+      await assert.rejects(
+        request({ method: "GET", url, limitMs: 1000 }, [base]),
+        (e) => e instanceof AddressRefused && e.message.includes(url),
+        what,
+      );
     }
     assert.equal(fake.requests.length, 0);
   });
 });
 
 test("the base as the start of a longer host is refused", () => {
-  assert.equal(isAllowed("https://generativelanguage.googleapis.com.example.org/v1beta/models", ["https://generativelanguage.googleapis.com"]), false);
+  assert.equal(
+    isAllowed("https://generativelanguage.googleapis.com.example.org/v1beta/models", [
+      "https://generativelanguage.googleapis.com",
+    ]),
+    false,
+  );
   assert.equal(isAllowed("https://www.youtube.com.example.org/watch?v=x", ["https://www.youtube.com"]), false);
   assert.equal(isAllowed("https://xwww.youtube.com/watch?v=x", ["https://www.youtube.com"]), false);
 });
@@ -82,7 +97,10 @@ test("a request that passes its limit ends with a typed timeout", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/slow", { delayMs: 1500, body: "late" });
     const t0 = Date.now();
-    await assert.rejects(request({ method: "GET", url: `${fake.baseUrl}/slow`, limitMs: 150 }, [fake.baseUrl]), RequestTimeout);
+    await assert.rejects(
+      request({ method: "GET", url: `${fake.baseUrl}/slow`, limitMs: 150 }, [fake.baseUrl]),
+      RequestTimeout,
+    );
     assert.ok(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
   });
 });
@@ -90,6 +108,9 @@ test("a request that passes its limit ends with a typed timeout", async () => {
 test("a lost connection ends with a typed connection failure", async () => {
   await withServer(async (fake) => {
     fake.queue("GET", "/drop", { drop: true });
-    await assert.rejects(request({ method: "GET", url: `${fake.baseUrl}/drop`, limitMs: 1000 }, [fake.baseUrl]), ConnectionLost);
+    await assert.rejects(
+      request({ method: "GET", url: `${fake.baseUrl}/drop`, limitMs: 1000 }, [fake.baseUrl]),
+      ConnectionLost,
+    );
   });
 });

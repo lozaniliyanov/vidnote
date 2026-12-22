@@ -35,7 +35,11 @@ test("a request with no queued answer gets 500 with a body that says so", async 
   await withServer(async (fake) => {
     fake.queue("GET", "/a", { body: "x" });
     await fetch(fake.baseUrl + "/a");
-    for (const [method, path] of [["GET", "/a"], ["GET", "/other"], ["DELETE", "/a"]]) {
+    for (const [method, path] of [
+      ["GET", "/a"],
+      ["GET", "/other"],
+      ["DELETE", "/a"],
+    ]) {
       const r = await fetch(fake.baseUrl + path, { method });
       assert.equal(r.status, 500, `${method} ${path}`);
       assert.match(await r.text(), new RegExp(`no answer queued for ${method} ${path}`));

@@ -18,7 +18,8 @@ const DEFAULT_RETRY_AFTER_MS = 60_000;
 const PACIFIC = "America/Los_Angeles";
 const KEY_SETTING = "gemini_api_key";
 
-const codeOf = (error) => (typeof error.code === "string" ? error.code : typeof error.code === "number" ? String(error.code) : "");
+const codeOf = (error) =>
+  typeof error.code === "string" ? error.code : typeof error.code === "number" ? String(error.code) : "";
 const stringOf = (v) => (typeof v === "string" ? v : "");
 
 // Google sends an error as an object `{"error": {...}}` or as a list `[{"error": {...}}]`, and its code as a string or a
@@ -28,7 +29,8 @@ export function readError(text) {
   if (Array.isArray(root) && root.length > 0) root = root[0];
   const error = isObject(root) ? root.error : null;
   if (!isObject(error)) return { code: "", message: String(text ?? "").trim(), apiKeyInvalid: false };
-  const apiKeyInvalid = Array.isArray(error.details) && error.details.some((d) => isObject(d) && d.reason === "API_KEY_INVALID");
+  const apiKeyInvalid =
+    Array.isArray(error.details) && error.details.some((d) => isObject(d) && d.reason === "API_KEY_INVALID");
   return { code: codeOf(error), message: stringOf(error.message), apiKeyInvalid };
 }
 
@@ -47,7 +49,10 @@ function check(condition, fault) {
 }
 
 function tokens(usage, field) {
-  check(Number.isInteger(usage[field]) && usage[field] >= 0, `the usage's ${field} is missing or not a whole number >= 0`);
+  check(
+    Number.isInteger(usage[field]) && usage[field] >= 0,
+    `the usage's ${field} is missing or not a whole number >= 0`,
+  );
 }
 
 // Throws when a 200 does not hold a usable answer. The usage is given whole: the caller checks it for video tokens.
@@ -76,10 +81,24 @@ function readAnswer(text) {
 // The wall time of an instant in a zone, as numbers.
 function wallTime(date, timeZone) {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
   }).formatToParts(date);
   const n = (type) => Number(parts.find((p) => p.type === type).value);
-  return { year: n("year"), month: n("month"), day: n("day"), hour: n("hour"), minute: n("minute"), second: n("second") };
+  return {
+    year: n("year"),
+    month: n("month"),
+    day: n("day"),
+    hour: n("hour"),
+    minute: n("minute"),
+    second: n("second"),
+  };
 }
 
 // Google resets the daily count at midnight Pacific time. The time zone's offset is read at a guess, then once more at
@@ -111,10 +130,9 @@ export function localTime(date) {
 const headersOf = (key) => ({ "x-goog-api-key": key, "content-type": "application/json" });
 
 function send(config, method, path, limitMs, body) {
-  return request(
-    { method, url: config.geminiBaseUrl + path, headers: headersOf(config.key), body, limitMs },
-    [config.geminiBaseUrl],
-  );
+  return request({ method, url: config.geminiBaseUrl + path, headers: headersOf(config.key), body, limitMs }, [
+    config.geminiBaseUrl,
+  ]);
 }
 
 // Asks one model. `next` says whether another model may do better; when not, `end` holds the failure of the whole call.
@@ -122,7 +140,14 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
   const key = config.key;
   const kept = (text) => (keepProviderText ? detail(text, key) : "");
   const made = (kind, status, text, extra = {}) => ({
-    model, kind, daily: false, status, reset: null, retryAfter: null, text, ...extra,
+    model,
+    kind,
+    daily: false,
+    status,
+    reset: null,
+    retryAfter: null,
+    text,
+    ...extra,
   });
   const line = (status, text) => detail(`${model}: ${status}${text === "" ? "" : `: ${text}`}`, key);
 
@@ -139,11 +164,14 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
 
   const busy = (statusText, text) => made("busy", statusText, text, { retryAfter: retryAfter(response.headers, now) });
   const limit = (error, statusText, text) => {
-    if (error.message.includes("limit: 0") && error.message.includes("Free Tier")) return made("not_free", statusText, text);
+    if (error.message.includes("limit: 0") && error.message.includes("Free Tier"))
+      return made("not_free", statusText, text);
     if (error.code === "quota_exceeded" || error.message.toLowerCase().includes("per day")) {
       return made("limit", statusText, text, { daily: true, reset: nextPacificMidnight(now) });
     }
-    return made("limit", statusText, text, { reset: retryAfter(response.headers, now) ?? new Date(now.getTime() + DEFAULT_RETRY_AFTER_MS) });
+    return made("limit", statusText, text, {
+      reset: retryAfter(response.headers, now) ?? new Date(now.getTime() + DEFAULT_RETRY_AFTER_MS),
+    });
   };
 
   if (status === 200) {
@@ -173,7 +201,11 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
     return keyCheck(config, model, status, statusText, text, limitMs, made, line);
   }
   if (status === 400 && error.code === RECITATION) return { failed: made("recitation", statusText, text), next: true };
-  return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: line(statusText, text) } };
+  return {
+    failed: made("item", statusText, text),
+    next: false,
+    end: { step: "gemini", detail: line(statusText, text) },
+  };
 }
 
 // Google can answer 403 both for a bad key and for a video that it cannot open. The models list needs only the key:
@@ -183,11 +215,17 @@ async function keyCheck(config, model, status, statusText, text, limitMs, made, 
   try {
     const probe = await send(config, "GET", MODELS, limitMs);
     if (probe.status === 200) {
-      const end = detail(`Google cannot open the video: ${model} answered ${statusText}, and the key is good`, config.key);
+      const end = detail(
+        `Google cannot open the video: ${model} answered ${statusText}, and the key is good`,
+        config.key,
+      );
       return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: end } };
     }
     if (probe.status === 401 || probe.status === 403 || (probe.status === 400 && readError(probe.text).apiKeyInvalid)) {
-      const end = detail(`Google refused the key: change the setting ${KEY_SETTING} in the plugin's settings (${line(statusText, text)})`, config.key);
+      const end = detail(
+        `Google refused the key: change the setting ${KEY_SETTING} in the plugin's settings (${line(statusText, text)})`,
+        config.key,
+      );
       return { next: false, end: { step: "key", detail: end } };
     }
     checkStatus = String(probe.status);
@@ -213,7 +251,13 @@ export async function callModels(config, { order, parts, limitMs, keepProviderTe
     const result = await attempt(config, model, body, limitMs, keepProviderText);
     // A clock that was set back during the attempt gives 0, never a negative length.
     const seconds = Math.max(0, Math.round((config.now().getTime() - started.getTime()) / 1000));
-    const status = result.answer ? "200" : result.failed ? result.failed.status : result.end.step === "key" ? "key refused" : "refused";
+    const status = result.answer
+      ? "200"
+      : result.failed
+        ? result.failed.status
+        : result.end.step === "key"
+          ? "key refused"
+          : "refused";
     config.log(mask(`attempt ${model}: ${status} in ${seconds} s`, config.key));
     if (result.answer) return { ok: true, ...result.answer, asked: model, seconds, attempts };
     if (!result.next) {
@@ -268,7 +312,10 @@ export function noticeText(result, best) {
   });
   if (above.length === 0) return null;
   const names = above.map((a) => `${a.model} (${reason(a)})`).join(", ");
-  return mask(`${result.model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`, null);
+  return mask(
+    `${result.model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`,
+    null,
+  );
 }
 
 // Each model with its reason, then the earliest time to try again. Google's own message is added only for a spent
@@ -283,7 +330,8 @@ export function failureText(attempts, keepProviderText) {
     .map((a) => (a.kind === "limit" ? a.reset : a.kind === "busy" ? a.retryAfter : null))
     .filter((t) => t instanceof Date);
   const earliest = times.length === 0 ? null : new Date(Math.min(...times.map((t) => t.getTime())));
-  const when = earliest === null ? "Google gave no time to try again." : `Try again after ${localTime(earliest)} local time.`;
+  const when =
+    earliest === null ? "Google gave no time to try again." : `Try again after ${localTime(earliest)} local time.`;
   return oneLine(mask(`every model failed: ${lines.join("; ")}. ${when}`, null));
 }
 
@@ -310,7 +358,10 @@ export async function listModels(config) {
     }
     if (response.status !== 200) {
       const error = readError(response.text);
-      return listFailed(`answered ${response.status}${error.code ? ` ${error.code}` : ""}${error.message ? `: ${error.message}` : ""}`, config.key);
+      return listFailed(
+        `answered ${response.status}${error.code ? ` ${error.code}` : ""}${error.message ? `: ${error.message}` : ""}`,
+        config.key,
+      );
     }
     let page;
     try {
@@ -339,7 +390,10 @@ function readModelsPage(text) {
     check(typeof m.name === "string", "a model of the list has no name");
     check(/^models\/./.test(m.name), `the name "${m.name}" is not models/<name>`);
     const methods = m.supportedGenerationMethods ?? [];
-    check(Array.isArray(methods) && methods.every((x) => typeof x === "string"), `the supportedGenerationMethods of ${m.name} are not a list of strings`);
+    check(
+      Array.isArray(methods) && methods.every((x) => typeof x === "string"),
+      `the supportedGenerationMethods of ${m.name} are not a list of strings`,
+    );
     return { name: m.name.slice("models/".length), methods: [...methods] };
   });
   const next = typeof root.nextPageToken === "string" && root.nextPageToken !== "" ? root.nextPageToken : null;

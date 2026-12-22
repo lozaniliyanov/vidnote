@@ -17,10 +17,12 @@ async function harness(overrides = {}) {
   };
   const handlers = {};
   for (const name of Object.keys(answer)) {
-    handlers[name] = overrides[name] ?? (async (args) => {
-      calls.push({ name, args });
-      return answer[name];
-    });
+    handlers[name] =
+      overrides[name] ??
+      (async (args) => {
+        calls.push({ name, args });
+        return answer[name];
+      });
   }
   const server = new McpServer({ name: "vidnote", version: "0.0.0" });
   registerTools(server, handlers);
@@ -57,9 +59,13 @@ test("the server offers the four tools and no other, each with closed schemas", 
   const { tools } = await h.client.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), ["absorb", "look", "read_note", "search_notes"]);
   for (const t of tools) {
-    for (const [what, schema] of [["input", t.inputSchema], ["output", t.outputSchema]]) {
+    for (const [what, schema] of [
+      ["input", t.inputSchema],
+      ["output", t.outputSchema],
+    ]) {
       assert.ok(objectsOf(schema).length > 0, `${t.name} has an ${what} schema`);
-      for (const object of objectsOf(schema)) assert.equal(object.additionalProperties, false, `${t.name}: a closed ${what}`);
+      for (const object of objectsOf(schema))
+        assert.equal(object.additionalProperties, false, `${t.name}: a closed ${what}`);
     }
     assert.ok(t.description.length > 20, `${t.name} described`);
   }
@@ -88,7 +94,13 @@ test("again takes true or false, and another type is refused naming again", asyn
   assert.equal(h.calls.length, 0);
   await h.call("absorb", { source: "s", again: true });
   await h.call("absorb", { source: "s", again: false });
-  assert.deepEqual(h.calls.map((c) => c.args), [{ source: "s", again: true }, { source: "s", again: false }]);
+  assert.deepEqual(
+    h.calls.map((c) => c.args),
+    [
+      { source: "s", again: true },
+      { source: "s", again: false },
+    ],
+  );
   await h.close();
 });
 
@@ -169,7 +181,8 @@ test("a valid call reaches the handler with its arguments, the limit defaulted t
   await h.call("absorb", { source: "s", project: " p " });
   assert.deepEqual(h.calls[0].args, { query: "x", limit: 10 });
   assert.equal(h.calls[1].args.project, " p ");
-  for (const limit of [1, 50]) assert.equal((await h.call("search_notes", { query: "x", limit })).refused, false, `limit ${limit}`);
+  for (const limit of [1, 50])
+    assert.equal((await h.call("search_notes", { query: "x", limit })).refused, false, `limit ${limit}`);
   await h.close();
 });
 
@@ -186,15 +199,24 @@ test("a result is structuredContent and the same JSON as one text block", async 
 
 test("a Failure and a Refusal come back as an error result with the one text of failure.js", async () => {
   const h = await harness({
-    absorb: async () => { throw new Failure({ step: "source", source: "https://example.org/x", detail: "not a YouTube link" }); },
-    look: async () => { throw new Failure({ step: "key", detail: "the setting gemini_api_key is not set" }); },
-    read_note: async () => { throw new Refusal("the name has a slash"); },
+    absorb: async () => {
+      throw new Failure({ step: "source", source: "https://example.org/x", detail: "not a YouTube link" });
+    },
+    look: async () => {
+      throw new Failure({ step: "key", detail: "the setting gemini_api_key is not set" });
+    },
+    read_note: async () => {
+      throw new Refusal("the name has a slash");
+    },
   });
   const a = await h.call("absorb", VALID.absorb);
   assert.equal(a.result.isError, true);
   assert.equal(a.result.content.length, 1);
   assert.equal(a.text, "absorb failed at step source for https://example.org/x: not a YouTube link");
-  assert.equal((await h.call("look", VALID.look)).text, "look failed at step key: the setting gemini_api_key is not set");
+  assert.equal(
+    (await h.call("look", VALID.look)).text,
+    "look failed at step key: the setting gemini_api_key is not set",
+  );
   assert.equal((await h.call("read_note", VALID.read_note)).text, "read_note refused: the name has a slash");
   await h.close();
 });

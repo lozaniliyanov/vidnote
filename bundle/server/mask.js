@@ -33,7 +33,9 @@ function pieces(text, key) {
 }
 
 export function mask(text, key) {
-  return pieces(text, key).map((p) => p.text).join("");
+  return pieces(text, key)
+    .map((p) => p.text)
+    .join("");
 }
 
 // The masked text as one line of at most 200 code points.

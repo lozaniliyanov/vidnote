@@ -30,7 +30,8 @@ function answered(response) {
 export async function uploadFile(config, file, source) {
   const fail = (why) => failure(config, source, why);
   const base = config.geminiBaseUrl;
-  const send = (url, headers, body) => request({ method: "POST", url, headers, body, limitMs: config.limits.uploadRequestMs }, [base]);
+  const send = (url, headers, body) =>
+    request({ method: "POST", url, headers, body, limitMs: config.limits.uploadRequestMs }, [base]);
   // The file was checked before, but another program can delete or lock it at any time.
   const unreadable = (error) => {
     throw fail(`the file cannot be read (${error.code ?? error.message}): ${file.path}`);
@@ -71,7 +72,11 @@ export async function uploadFile(config, file, source) {
       if (bytesRead !== length) throw fail(`the file ${file.path} changed while it was read`);
       const final = offset + length >= size;
       try {
-        last = await send(url, { "x-goog-upload-command": final ? "upload, finalize" : "upload", "x-goog-upload-offset": String(offset) }, chunk);
+        last = await send(
+          url,
+          { "x-goog-upload-command": final ? "upload, finalize" : "upload", "x-goog-upload-offset": String(offset) },
+          chunk,
+        );
       } catch (error) {
         if (error instanceof AddressRefused) throw fail(`the upload address that Google gave is not under ${base}`);
         throw fail(`the chunk at ${offset} got no answer (${error.message})`);
@@ -95,7 +100,8 @@ export async function uploadFile(config, file, source) {
 export async function waitActive(config, uploaded, source) {
   const fail = (why) => failure(config, source, why);
   const { activeWaitMs, activePollMs } = config.limits;
-  const tooLong = () => fail(`Google did not report the file ${uploaded.name} ACTIVE within ${Math.round(activeWaitMs / 1000)} s`);
+  const tooLong = () =>
+    fail(`Google did not report the file ${uploaded.name} ACTIVE within ${Math.round(activeWaitMs / 1000)} s`);
   const started = performance.now();
   let { state, uri } = uploaded;
   while (state !== "ACTIVE") {
@@ -107,7 +113,12 @@ export async function waitActive(config, uploaded, source) {
     let response;
     try {
       response = await request(
-        { method: "GET", url: `${config.geminiBaseUrl}/v1beta/${uploaded.name}`, headers: { "x-goog-api-key": config.key }, limitMs },
+        {
+          method: "GET",
+          url: `${config.geminiBaseUrl}/v1beta/${uploaded.name}`,
+          headers: { "x-goog-api-key": config.key },
+          limitMs,
+        },
         [config.geminiBaseUrl],
       );
     } catch (error) {
@@ -127,7 +138,12 @@ export async function deleteUpload(config, name) {
   let why;
   try {
     const response = await request(
-      { method: "DELETE", url: `${config.geminiBaseUrl}/v1beta/${name}`, headers: { "x-goog-api-key": config.key }, limitMs: config.limits.deleteMs },
+      {
+        method: "DELETE",
+        url: `${config.geminiBaseUrl}/v1beta/${name}`,
+        headers: { "x-goog-api-key": config.key },
+        limitMs: config.limits.deleteMs,
+      },
       [config.geminiBaseUrl],
     );
     if (ok(response.status)) return;

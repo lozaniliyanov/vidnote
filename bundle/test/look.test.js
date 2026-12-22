@@ -38,7 +38,10 @@ test("with no question the text is the prompt alone", async () => {
     ctx.youtube.queue("GET", "/watch", { status: 404, body: "" });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
     await look(ctx.config(), { source: LINK }, noop);
-    assert.deepEqual(ctx.sent()[0].input, [{ type: "text", text: LOOK_PROMPT }, { type: "video", uri: LINK }]);
+    assert.deepEqual(ctx.sent()[0].input, [
+      { type: "text", text: LOOK_PROMPT },
+      { type: "video", uri: LINK },
+    ]);
   });
 });
 
@@ -57,7 +60,10 @@ test("a look with no range reads the length from the watch page only, and a link
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
     await look(ctx.config(), { source: LINK }, noop);
     assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: LINK, processing: { type: "static", fps: 0.25 } });
-    assert.deepEqual(ctx.youtube.requests.map((q) => q.path), ["/watch"]);
+    assert.deepEqual(
+      ctx.youtube.requests.map((q) => q.path),
+      ["/watch"],
+    );
   });
 });
 
@@ -75,7 +81,11 @@ test("look returns description, model and attempts, makes no notes folder, logs 
     ctx.queueUpload();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
     const r = await look(ctx.config(), { source: ctx.videoFile(), question: QUESTION }, noop);
-    assert.deepEqual(r, { description: DESCRIPTION, model: "gemini-a", attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }] });
+    assert.deepEqual(r, {
+      description: DESCRIPTION,
+      model: "gemini-a",
+      attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }],
+    });
     assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: FILE_URI, mime_type: "video/mp4" });
     assert.equal(existsSync(ctx.folder), false);
     assert.ok(ctx.logs.length > 0);
@@ -89,7 +99,10 @@ test("look returns description, model and attempts, makes no notes folder, logs 
 test("a look that a later model answers returns the record of each attempt, with no text of the provider's answer; order picks who is asked first", async () => {
   const secret = "the provider says something private";
   await flow(async (ctx) => {
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 429, body: { error: { code: "too_many_requests", message: `${secret} per day` } } });
+    ctx.gemini.queue("POST", INTERACTIONS, {
+      status: 429,
+      body: { error: { code: "too_many_requests", message: `${secret} per day` } },
+    });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b", DESCRIPTION));
     const r = await look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop);
     assert.deepEqual(r.attempts, [
@@ -108,13 +121,22 @@ test("a look that a later model answers returns the record of each attempt, with
 test("a failed look names models and statuses only, with no text of the provider's answer", async () => {
   const secret = "the provider says something private";
   await flow(async (ctx) => {
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 429, body: { error: { code: "too_many_requests", message: `${secret} per day` } } });
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: secret } } });
+    ctx.gemini.queue("POST", INTERACTIONS, {
+      status: 429,
+      body: { error: { code: "too_many_requests", message: `${secret} per day` } },
+    });
+    ctx.gemini.queue("POST", INTERACTIONS, {
+      status: 503,
+      body: { error: { code: "service_unavailable", message: secret } },
+    });
     const all = await failed(look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop));
     assert.equal(all.step, "gemini");
     assert.match(all.text, /gemini-a: the daily count is spent; gemini-b: busy/);
 
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: { error: { code: "invalid_request", message: secret } } });
+    ctx.gemini.queue("POST", INTERACTIONS, {
+      status: 400,
+      body: { error: { code: "invalid_request", message: secret } },
+    });
     const one = await failed(look(ctx.config(), { source: LINK, from: 0, to: 5 }, noop));
     assert.equal(one.step, "gemini");
     assert.match(one.text, /gemini-a: 400 invalid_request/);

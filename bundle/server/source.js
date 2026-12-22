@@ -24,7 +24,8 @@ function linkFault(text) {
   const authority = text.slice(text.indexOf("//") + 2).split(/[/?#]/)[0];
   if (authority.includes("@") || url.username !== "" || url.password !== "") return "it has a user part";
   if (authority.includes(":") || url.port !== "") return "it has a port";
-  if (!HOSTS.has(url.hostname)) return `the host ${url.hostname} is not youtube.com, www.youtube.com, m.youtube.com or youtu.be`;
+  if (!HOSTS.has(url.hostname))
+    return `the host ${url.hostname} is not youtube.com, www.youtube.com, m.youtube.com or youtu.be`;
   let id;
   if (url.hostname === "youtu.be") {
     id = url.pathname.slice(1);
@@ -44,7 +45,8 @@ function linkFault(text) {
 function fileFault(path) {
   if (!isAbsolute(path)) return "the path is not absolute";
   if (extname(path) === "") return "the file has no extension; .mp4, .mov and .webm are taken";
-  if (!Object.hasOwn(MIME, extname(path).toLowerCase())) return `the extension ${extname(path)} is not .mp4, .mov or .webm`;
+  if (!Object.hasOwn(MIME, extname(path).toLowerCase()))
+    return `the extension ${extname(path)} is not .mp4, .mov or .webm`;
   return null;
 }
 

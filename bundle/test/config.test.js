@@ -49,7 +49,10 @@ test("the two base URLs default, are read as given, and throw naming their varia
   const d = readConfig({}, HOME);
   assert.equal(d.geminiBaseUrl, "https://generativelanguage.googleapis.com");
   assert.equal(d.youtubeBaseUrl, "https://www.youtube.com");
-  const g = readConfig({ [ENV.geminiBaseUrl]: "http://127.0.0.1:4010", [ENV.youtubeBaseUrl]: "http://127.0.0.1:4011/" }, HOME);
+  const g = readConfig(
+    { [ENV.geminiBaseUrl]: "http://127.0.0.1:4010", [ENV.youtubeBaseUrl]: "http://127.0.0.1:4011/" },
+    HOME,
+  );
   assert.equal(g.geminiBaseUrl, "http://127.0.0.1:4010");
   assert.equal(g.youtubeBaseUrl, "http://127.0.0.1:4011");
   for (const bad of ["ftp://127.0.0.1", "127.0.0.1:4010", "file:///etc", "not a url"]) {

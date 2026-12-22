@@ -2,3 +2,5 @@
 test/
 # A dependency's folder for its GitHub page: logos, not code.
 .github/
+# The settings of the formatter.
+.prettierrc.json

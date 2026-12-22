@@ -18,9 +18,13 @@ async function listing(folder) {
 // Finds the notes that contain a text, in any letter case. File names start with the date, so descending order
 // gives the newest first.
 export async function searchNotes(folder, query, limit) {
-  if (query.includes("\u0000") || oneLine(query) !== query) throw new Refusal("the query must not hold a line break or a NUL character");
+  if (query.includes("\u0000") || oneLine(query) !== query)
+    throw new Refusal("the query must not hold a line break or a NUL character");
   const wanted = query.toLowerCase();
-  const names = (await listing(folder)).filter((n) => n.endsWith(".md")).sort().reverse();
+  const names = (await listing(folder))
+    .filter((n) => n.endsWith(".md"))
+    .sort()
+    .reverse();
   const found = [];
   for (const name of names) {
     if (found.length === limit) break;

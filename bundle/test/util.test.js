@@ -23,7 +23,12 @@ async function replaceWith(platform, code, times) {
     await rename(from, to);
   };
   try {
-    const error = await withFs("rename", failing, () => replaceFile(path, "new").then(() => null, (e) => e));
+    const error = await withFs("rename", failing, () =>
+      replaceFile(path, "new").then(
+        () => null,
+        (e) => e,
+      ),
+    );
     return { renames, error };
   } finally {
     Object.defineProperty(process, "platform", real);
@@ -50,14 +55,19 @@ test("a rename that stays blocked gives its error after about 1 s; the old file 
 });
 
 test("a rename is tried once on another system, and once for another error", async () => {
-  for (const [platform, code] of [["linux", "EPERM"], ["win32", "ENOSPC"]]) {
+  for (const [platform, code] of [
+    ["linux", "EPERM"],
+    ["win32", "ENOSPC"],
+  ]) {
     const { renames, error } = await replaceWith(platform, code, 1);
     assert.deepEqual([renames, error?.code], [1, code], platform);
   }
 });
 
 test("a temporary file that cannot be removed does not turn a written file into a failure", async () => {
-  const held = () => async () => { throw Object.assign(new Error("in use"), { code: "EPERM" }); };
+  const held = () => async () => {
+    throw Object.assign(new Error("in use"), { code: "EPERM" });
+  };
   await withFs("rm", held, () => replaceFile(path, "text"));
   assert.equal(readFileSync(path, "utf8"), "text");
 });

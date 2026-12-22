@@ -25,7 +25,10 @@ function unzip(args) {
 
 function packEntries() {
   assert.ok(existsSync(PACK), "servers/vidnote.mcpb is missing: run npm run pack in bundle/");
-  return unzip(["-Z1", PACK]).toString("utf8").split("\n").filter((line) => line !== "");
+  return unzip(["-Z1", PACK])
+    .toString("utf8")
+    .split("\n")
+    .filter((line) => line !== "");
 }
 
 // unzip reads its name arguments as patterns: escape the pattern characters.
@@ -50,7 +53,10 @@ test("the plugin names the bundle's path, the file is there, and the plugin hold
   assert.equal(plugin.author?.name, "lozaniliyanov");
   assert.ok(existsSync(PACK), "servers/vidnote.mcpb is missing");
   const skills = readdirSync(join(ROOT, "skills"), { withFileTypes: true });
-  assert.deepEqual(skills.map((s) => s.name), ["vidnote"]);
+  assert.deepEqual(
+    skills.map((s) => s.name),
+    ["vidnote"],
+  );
   assert.ok(skills[0].isDirectory());
   assert.ok(existsSync(join(ROOT, "skills", "vidnote", "SKILL.md")));
 });
@@ -67,7 +73,8 @@ test("the skill has its folder's name and a description, and with the README it 
     assert.ok(skill.includes(`\`${name}\``), `the skill names the tool ${name}`);
     assert.ok(readme.includes(`\`${name}\``), `the README names the tool ${name}`);
   }
-  for (const name of Object.keys(manifest.user_config)) assert.ok(readme.includes(`\`${name}\``), `the README names the setting ${name}`);
+  for (const name of Object.keys(manifest.user_config))
+    assert.ok(readme.includes(`\`${name}\``), `the README names the setting ${name}`);
 });
 
 test("the marketplace lists the plugin once, from the repository root", () => {
@@ -82,17 +89,20 @@ test("the marketplace lists the plugin once, from the repository root", () => {
 
 test("the packed bundle's server, prompts, manifest and clip equal the source, and it holds no test folder", () => {
   const entries = packEntries();
-  assert.deepEqual(entries.filter((e) => e === "test/" || e.startsWith("test/")), [], "the pack holds a test folder");
+  assert.deepEqual(
+    entries.filter((e) => e === "test/" || e.startsWith("test/")),
+    [],
+    "the pack holds a test folder",
+  );
   const files = entries.filter((e) => !e.endsWith("/"));
   for (const dir of ["server", "prompts", "assets"]) {
-    const source = filesUnder(join(BUNDLE, dir)).map((f) => relative(BUNDLE, f).split("\\").join("/")).sort();
+    const source = filesUnder(join(BUNDLE, dir))
+      .map((f) => relative(BUNDLE, f).split("\\").join("/"))
+      .sort();
     const packed = files.filter((e) => e.startsWith(`${dir}/`)).sort();
     assert.deepEqual(packed, source, `the files of ${dir}/ in the pack and in the source differ`);
   }
-  const compared = [
-    ...files.filter((e) => /^(server|prompts|assets)\//.test(e)),
-    "manifest.json",
-  ];
+  const compared = [...files.filter((e) => /^(server|prompts|assets)\//.test(e)), "manifest.json"];
   for (const name of compared) {
     assert.ok(files.includes(name), `the pack lacks ${name}`);
     assert.ok(packFile(name).equals(readFileSync(join(BUNDLE, name))), `${name} in the pack differs from the source`);

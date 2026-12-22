@@ -21,17 +21,32 @@ export const WATCH = fixture("watch-F2FmTdLtb_4.html");
 export const ABSORB_PROMPT = readFileSync(new URL("../prompts/absorb.md", import.meta.url), "utf8");
 export const LOOK_PROMPT = readFileSync(new URL("../prompts/look.md", import.meta.url), "utf8");
 
-export const BODY = "## Summary\n\nIt teaches.\n\n## Points\n\n- one\n\n## Names\n\n- none\n\n## Unclear\n\n- none\n\n## Exact text\n\n- none\n";
+export const BODY =
+  "## Summary\n\nIt teaches.\n\n## Points\n\n- one\n\n## Names\n\n- none\n\n## Unclear\n\n- none\n\n## Exact text\n\n- none\n";
 
 // A completed answer; `video` false counts no video token, `list` names the usage key that holds the video entry.
 export function answer(model, text = BODY, { video = true, list = "input_tokens_by_modality" } = {}) {
-  const usage = { total_input_tokens: 10, total_output_tokens: 2, total_thought_tokens: 3, input_tokens_by_modality: [{ modality: "TEXT", tokens: 3 }] };
+  const usage = {
+    total_input_tokens: 10,
+    total_output_tokens: 2,
+    total_thought_tokens: 3,
+    input_tokens_by_modality: [{ modality: "TEXT", tokens: 3 }],
+  };
   if (video) usage[list] = [...(usage[list] ?? []), { modality: "VIDEO", tokens: 7 }];
-  return { body: { status: "completed", model, steps: [{ type: "model_output", content: [{ type: "text", text }] }], usage } };
+  return {
+    body: { status: "completed", model, steps: [{ type: "model_output", content: [{ type: "text", text }] }], usage },
+  };
 }
 
 export function freshState(extra = {}) {
-  return { ...firstState(), checked_at: NOW.toISOString(), best: ["gemini-a", "gemini-b"], plenty: ["gemini-b", "gemini-a"], ranked: true, ...extra };
+  return {
+    ...firstState(),
+    checked_at: NOW.toISOString(),
+    best: ["gemini-a", "gemini-b"],
+    plenty: ["gemini-b", "gemini-a"],
+    ranked: true,
+    ...extra,
+  };
 }
 
 // Runs `fn(ctx)`, then stops both servers and removes the temporary home, also when `fn` fails.
@@ -86,10 +101,16 @@ export async function flow(fn, { state = freshState() } = {}) {
     },
     // The start, one answer per chunk (the last gives the file), the answers about its state, the delete.
     queueUpload({ chunks = 3, state = "ACTIVE", polls = [], remove = { body: {} } } = {}) {
-      gemini.queue("POST", UPLOAD, { headers: { "x-goog-upload-url": `${gemini.baseUrl}${UPLOAD}?upload_id=u1` }, body: "" });
+      gemini.queue("POST", UPLOAD, {
+        headers: { "x-goog-upload-url": `${gemini.baseUrl}${UPLOAD}?upload_id=u1` },
+        body: "",
+      });
       for (let i = 1; i < chunks; i++) gemini.queue("POST", UPLOAD, { body: "" });
-      gemini.queue("POST", UPLOAD, { body: { file: { name: FILE_NAME, uri: FILE_URI, mimeType: "video/mp4", state } } });
-      for (const s of polls) gemini.queue("GET", `/v1beta/${FILE_NAME}`, { body: { name: FILE_NAME, uri: FILE_URI, state: s } });
+      gemini.queue("POST", UPLOAD, {
+        body: { file: { name: FILE_NAME, uri: FILE_URI, mimeType: "video/mp4", state } },
+      });
+      for (const s of polls)
+        gemini.queue("GET", `/v1beta/${FILE_NAME}`, { body: { name: FILE_NAME, uri: FILE_URI, state: s } });
       if (remove !== null) gemini.queue("DELETE", `/v1beta/${FILE_NAME}`, remove);
     },
     // The bodies of the interactions requests, parsed.

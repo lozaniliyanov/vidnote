@@ -52,19 +52,33 @@ test("a file that does not match the schema throws and names the file", async ()
     "best empty": { ...good(), best: [] },
     "plenty with a number": { ...good(), plenty: [1] },
     "ranked a string": { ...good(), ranked: "yes" },
-    "missing key": (() => { const s = good(); delete s.ranked; return s; })(),
+    "missing key": (() => {
+      const s = good();
+      delete s.ranked;
+      return s;
+    })(),
   };
   for (const [what, body] of Object.entries(rows)) {
     const path = join(dir, `bad-${what.replace(/\W+/g, "-")}.json`);
     writeFileSync(path, JSON.stringify(body));
-    assert.throws(() => readState(path), (e) => e.message.includes(path), what);
+    assert.throws(
+      () => readState(path),
+      (e) => e.message.includes(path),
+      what,
+    );
     await assert.rejects(writeState(join(dir, "never", "state.json"), body), /state/i, `write: ${what}`);
   }
   assert.equal(existsSync(join(dir, "never")), false);
   const broken = join(dir, "broken.json");
   writeFileSync(broken, "{ not json");
-  assert.throws(() => readState(broken), (e) => e.message.includes(broken));
+  assert.throws(
+    () => readState(broken),
+    (e) => e.message.includes(broken),
+  );
   const array = join(dir, "array.json");
   writeFileSync(array, "[]");
-  assert.throws(() => readState(array), (e) => e.message.includes(array));
+  assert.throws(
+    () => readState(array),
+    (e) => e.message.includes(array),
+  );
 });

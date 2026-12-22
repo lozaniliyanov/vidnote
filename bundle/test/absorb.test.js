@@ -1,6 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { absorb } from "../server/absorb.js";
 import { look } from "../server/look.js";
@@ -9,7 +18,20 @@ import { readHeader } from "../server/note.js";
 import { localDate } from "../server/util.js";
 import { readState } from "../server/state.js";
 import {
-  ABSORB_PROMPT, BODY, FILE_NAME, FILE_URI, ID, INTERACTIONS, KEY, LINK, NOW, UPLOAD, WATCH, answer, flow, freshState,
+  ABSORB_PROMPT,
+  BODY,
+  FILE_NAME,
+  FILE_URI,
+  ID,
+  INTERACTIONS,
+  KEY,
+  LINK,
+  NOW,
+  UPLOAD,
+  WATCH,
+  answer,
+  flow,
+  freshState,
 } from "./flow.js";
 import { CAN_SYMLINK, blockReplace, withFs } from "./platform.js";
 
@@ -19,7 +41,9 @@ const FILE_NOTE = `${DATE}-My-clip.md`;
 const TITLE = "System Design Concepts Course and Interview Prep";
 const noop = () => {};
 
-const watchOf = (duration) => ({ body: `<meta itemprop="duration" content="${duration}"><meta itemprop="datePublished" content="2024-07-25T06:36:47-07:00">` });
+const watchOf = (duration) => ({
+  body: `<meta itemprop="duration" content="${duration}"><meta itemprop="datePublished" content="2024-07-25T06:36:47-07:00">`,
+});
 const daily = () => {
   const json = JSON.parse(readFileSync(new URL("./fixtures/gemini/gemini-429-daily.json", import.meta.url), "utf8"));
   return { status: json.status, headers: json.headers, body: json.body };
@@ -64,7 +88,10 @@ test("with no key, absorb and look fail at step key first; the text says how to 
 test("over one failed and one good call, the key's value is in no result and no log line", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: { error: { code: "invalid_request", message: `bad key ${KEY} given` } } });
+    ctx.gemini.queue("POST", INTERACTIONS, {
+      status: 400,
+      body: { error: { code: "invalid_request", message: `bad key ${KEY} given` } },
+    });
     const f = await failed(absorb(ctx.config(), { source: LINK }, noop));
     assert.equal(f.step, "gemini");
     ctx.queueLink();
@@ -83,7 +110,13 @@ test("the title and the author come from oEmbed, the length and the date from th
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
     const r = await absorb(ctx.config(), { source: LINK }, noop);
     assert.deepEqual(readHeader(r.text), {
-      title: TITLE, link: LINK, author: "freeCodeCamp.org", published: "2024-07-25", absorbed: DATE, length: "3218 s", model: "gemini-a",
+      title: TITLE,
+      link: LINK,
+      author: "freeCodeCamp.org",
+      published: "2024-07-25",
+      absorbed: DATE,
+      length: "3218 s",
+      model: "gemini-a",
     });
     const [oembed] = ctx.youtube.requestsFor("GET", "/oembed");
     assert.deepEqual(oembed.query, { url: LINK, format: "json" });
@@ -97,7 +130,7 @@ test("an oEmbed answer that gives no title fails at step source naming the link,
     ["no title", { body: { author_name: "someone", title: "  " } }],
     ["404", { status: 404, body: "Not Found" }],
     ["401", { status: 401, body: "Unauthorized" }],
-    ["a broken body", { body: "{\"title\": " }],
+    ["a broken body", { body: '{"title": ' }],
   ];
   for (const [what, oembed] of rows) {
     await flow(async (ctx) => {
@@ -114,7 +147,10 @@ test("an oEmbed answer that gives no title fails at step source naming the link,
 });
 
 test("a watch page without the tags, and one that answers 404, give a note with no length and no published", async () => {
-  for (const [what, watch] of [["no tags", { body: "<html><body>a page</body></html>" }], ["404", { status: 404, body: WATCH }]]) {
+  for (const [what, watch] of [
+    ["no tags", { body: "<html><body>a page</body></html>" }],
+    ["404", { status: 404, body: WATCH }],
+  ]) {
     await flow(async (ctx) => {
       ctx.queueLink({ watch });
       ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
@@ -221,7 +257,10 @@ test("a key that Google refuses fails absorb and look at step key, names gemini_
       if (tool === "absorb") ctx.queueLink();
       ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: badKey });
       ctx.gemini.queue("GET", "/v1beta/models", { status: 400, body: badKey });
-      const call = tool === "absorb" ? absorb(ctx.config(), { source: LINK }, noop) : look(ctx.config(), { source: LINK, from: 1, to: 2 }, noop);
+      const call =
+        tool === "absorb"
+          ? absorb(ctx.config(), { source: LINK }, noop)
+          : look(ctx.config(), { source: LINK, from: 1, to: 2 }, noop);
       const f = await failed(call, tool);
       assert.equal(f.step, "key", tool);
       assert.equal(f.source, undefined, tool);
@@ -249,11 +288,19 @@ test("a file is uploaded in chunks, waited for, sent by its URI, then deleted at
     assert.equal(start.headers["x-goog-upload-header-content-type"], "video/mp4");
     assert.equal(start.headers["x-goog-api-key"], KEY);
     assert.deepEqual(JSON.parse(start.body), { file: { display_name: "My clip.mp4" } });
-    assert.deepEqual(chunks.map((c) => [c.query.upload_id, c.headers["x-goog-upload-command"], c.headers["x-goog-upload-offset"], c.body]), [
-      ["u1", "upload", "0", "0123"],
-      ["u1", "upload", "4", "4567"],
-      ["u1", "upload, finalize", "8", "89"],
-    ]);
+    assert.deepEqual(
+      chunks.map((c) => [
+        c.query.upload_id,
+        c.headers["x-goog-upload-command"],
+        c.headers["x-goog-upload-offset"],
+        c.body,
+      ]),
+      [
+        ["u1", "upload", "0", "0123"],
+        ["u1", "upload", "4", "4567"],
+        ["u1", "upload, finalize", "8", "89"],
+      ],
+    );
     assert.equal(ctx.gemini.requestsFor("GET", `/v1beta/${FILE_NAME}`).length, 2);
     assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: FILE_URI, mime_type: "video/mp4" });
     const order = ctx.gemini.requests.map((q) => `${q.method} ${q.path}`);
@@ -269,7 +316,10 @@ test("a file is uploaded in chunks, waited for, sent by its URI, then deleted at
 test("the uploaded copy is deleted after a failed Gemini call too", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload();
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: { error: { code: "invalid_request", message: "no" } } });
+    ctx.gemini.queue("POST", INTERACTIONS, {
+      status: 400,
+      body: { error: { code: "invalid_request", message: "no" } },
+    });
     const f = await failed(absorb(ctx.config(), { source: ctx.videoFile() }, noop));
     assert.equal(f.step, "gemini");
     assert.equal(ctx.gemini.requestsFor("DELETE", `/v1beta/${FILE_NAME}`).length, 1);
@@ -278,10 +328,33 @@ test("the uploaded copy is deleted after a failed Gemini call too", async () => 
 
 test("a refused start, the state FAILED, a wait above the limit and an upload address outside the base fail at step upload", async () => {
   const rows = [
-    ["a refused start", (ctx) => ctx.gemini.queue("POST", UPLOAD, { status: 400, body: { error: { code: 400, message: "too large" } } }), false, /start answered 400.*too large/],
-    ["the state FAILED", (ctx) => ctx.queueUpload({ state: "PROCESSING", polls: ["FAILED"] }), true, /files\/abc123 FAILED/],
-    ["a wait above the limit", (ctx) => ctx.queueUpload({ state: "PROCESSING", polls: Array(40).fill("PROCESSING") }), true, /did not report the file files\/abc123 ACTIVE within/],
-    ["an address outside the base", (ctx) => ctx.gemini.queue("POST", UPLOAD, { headers: { "x-goog-upload-url": `${ctx.youtube.baseUrl}${UPLOAD}?upload_id=u1` } }), false, /upload address .* is not under/],
+    [
+      "a refused start",
+      (ctx) => ctx.gemini.queue("POST", UPLOAD, { status: 400, body: { error: { code: 400, message: "too large" } } }),
+      false,
+      /start answered 400.*too large/,
+    ],
+    [
+      "the state FAILED",
+      (ctx) => ctx.queueUpload({ state: "PROCESSING", polls: ["FAILED"] }),
+      true,
+      /files\/abc123 FAILED/,
+    ],
+    [
+      "a wait above the limit",
+      (ctx) => ctx.queueUpload({ state: "PROCESSING", polls: Array(40).fill("PROCESSING") }),
+      true,
+      /did not report the file files\/abc123 ACTIVE within/,
+    ],
+    [
+      "an address outside the base",
+      (ctx) =>
+        ctx.gemini.queue("POST", UPLOAD, {
+          headers: { "x-goog-upload-url": `${ctx.youtube.baseUrl}${UPLOAD}?upload_id=u1` },
+        }),
+      false,
+      /upload address .* is not under/,
+    ],
   ];
   for (const [what, queue, deletes, why] of rows) {
     await flow(async (ctx) => {
@@ -302,18 +375,32 @@ test("a refused start, the state FAILED, a wait above the limit and an upload ad
 });
 
 test("a refused chunk and a file name that is not files/<id> fail at step upload, and no delete goes out", async () => {
-  const start = (ctx) => ctx.gemini.queue("POST", UPLOAD, { headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` }, body: "" });
+  const start = (ctx) =>
+    ctx.gemini.queue("POST", UPLOAD, {
+      headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` },
+      body: "",
+    });
   const rows = [
-    ["a refused chunk", (ctx) => {
-      start(ctx);
-      ctx.gemini.queue("POST", UPLOAD, { status: 400, body: { error: { code: 400, message: "chunk refused" } } });
-    }, /the chunk at 0 answered 400.*chunk refused/],
-    ["a file name outside files/<id>", (ctx) => {
-      start(ctx);
-      ctx.gemini.queue("POST", UPLOAD, { body: "" });
-      ctx.gemini.queue("POST", UPLOAD, { body: "" });
-      ctx.gemini.queue("POST", UPLOAD, { body: { file: { name: "files/../../v1beta/models", uri: FILE_URI, state: "ACTIVE" } } });
-    }, /names no file/],
+    [
+      "a refused chunk",
+      (ctx) => {
+        start(ctx);
+        ctx.gemini.queue("POST", UPLOAD, { status: 400, body: { error: { code: 400, message: "chunk refused" } } });
+      },
+      /the chunk at 0 answered 400.*chunk refused/,
+    ],
+    [
+      "a file name outside files/<id>",
+      (ctx) => {
+        start(ctx);
+        ctx.gemini.queue("POST", UPLOAD, { body: "" });
+        ctx.gemini.queue("POST", UPLOAD, { body: "" });
+        ctx.gemini.queue("POST", UPLOAD, {
+          body: { file: { name: "files/../../v1beta/models", uri: FILE_URI, state: "ACTIVE" } },
+        });
+      },
+      /names no file/,
+    ],
   ];
   for (const [what, queue, why] of rows) {
     await flow(async (ctx) => {
@@ -324,8 +411,15 @@ test("a refused chunk and a file name that is not files/<id> fail at step upload
       assert.equal(f.source, path, what);
       assert.match(f.detail, why, what);
       // With no valid name, no address may be built from it: neither to delete the file nor to read its state.
-      assert.deepEqual(ctx.gemini.requests.map((r) => r.method), ctx.gemini.requests.map(() => "POST"), what);
-      assert.ok(ctx.gemini.requests.every((r) => r.path === UPLOAD), what);
+      assert.deepEqual(
+        ctx.gemini.requests.map((r) => r.method),
+        ctx.gemini.requests.map(() => "POST"),
+        what,
+      );
+      assert.ok(
+        ctx.gemini.requests.every((r) => r.path === UPLOAD),
+        what,
+      );
       assert.equal(ctx.gemini.requestsFor("POST", INTERACTIONS).length, 0, what);
       assert.equal(listing(ctx.folder), null, what);
     });
@@ -334,27 +428,56 @@ test("a refused chunk and a file name that is not files/<id> fail at step upload
 
 test("a video file that goes away or is locked after its check fails at step upload, naming the file and the reason", async () => {
   const locked = () => Object.assign(new Error("resource busy or locked"), { code: "EBUSY" });
-  const start = (ctx, during = () => {}) => ctx.gemini.queue("POST", UPLOAD, () => {
-    during();
-    return { headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` } };
-  });
+  const start = (ctx, during = () => {}) =>
+    ctx.gemini.queue("POST", UPLOAD, () => {
+      during();
+      return { headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` } };
+    });
   const rows = [
-    ["removed before the upload", "ENOENT", 0, (ctx, path, call) => withFs("stat", (stat) => (p) => {
-      if (p === path) rmSync(path);
-      return stat(p);
-    }, call)],
-    ["removed while the start request is open", "ENOENT", 1, (ctx, path, call) => {
-      start(ctx, () => rmSync(path));
-      return call();
-    }],
-    ["locked when it is read", "EBUSY", 1, (ctx, path, call) => {
-      start(ctx);
-      return withFs("open", (open) => async (...args) => {
-        const handle = await open(...args);
-        if (args[0] === path) handle.read = async () => { throw locked(); };
-        return handle;
-      }, call);
-    }],
+    [
+      "removed before the upload",
+      "ENOENT",
+      0,
+      (ctx, path, call) =>
+        withFs(
+          "stat",
+          (stat) => (p) => {
+            if (p === path) rmSync(path);
+            return stat(p);
+          },
+          call,
+        ),
+    ],
+    [
+      "removed while the start request is open",
+      "ENOENT",
+      1,
+      (ctx, path, call) => {
+        start(ctx, () => rmSync(path));
+        return call();
+      },
+    ],
+    [
+      "locked when it is read",
+      "EBUSY",
+      1,
+      (ctx, path, call) => {
+        start(ctx);
+        return withFs(
+          "open",
+          (open) =>
+            async (...args) => {
+              const handle = await open(...args);
+              if (args[0] === path)
+                handle.read = async () => {
+                  throw locked();
+                };
+              return handle;
+            },
+          call,
+        );
+      },
+    ],
   ];
   for (const [what, code, requests, run] of rows) {
     await flow(async (ctx) => {
@@ -445,7 +568,12 @@ test("a name taken during the call: a link's call returns the note in place, a f
     ctx.gemini.queue("POST", INTERACTIONS, takeDuring(ctx, NOTE));
     const r = await absorb(ctx.config(), { source: LINK }, noop);
     // The note is another call's, but the attempts are those of this call.
-    assert.deepEqual(r, { file_name: NOTE, text: inPlace, model: "gemini-q", attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }] });
+    assert.deepEqual(r, {
+      file_name: NOTE,
+      text: inPlace,
+      model: "gemini-q",
+      attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }],
+    });
     assert.deepEqual(listing(ctx.folder), [NOTE]);
   });
   await flow(async (ctx) => {
@@ -465,12 +593,22 @@ test("a name taken during the call by a symbolic link or by another video's note
   const SECRET = "SECRET-TEXT-OUTSIDE-THE-NOTES-FOLDER";
   const other = `---\ntitle: "Other"\nlink: "https://www.youtube.com/watch?v=f2fmtdltb_4"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\nOTHER-VIDEO-BODY\n`;
   const rows = [
-    ...(CAN_SYMLINK ? [["a symbolic link to a file outside the folder", (ctx) => {
-      const outside = join(ctx.home, "outside.md");
-      // The file outside names this very link, so only the symbolic link itself can refuse it.
-      writeFileSync(outside, `---\ntitle: "Out"\nlink: "${LINK}"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\n${SECRET}\n`);
-      symlinkSync(outside, join(ctx.folder, NOTE));
-    }]] : []),
+    ...(CAN_SYMLINK
+      ? [
+          [
+            "a symbolic link to a file outside the folder",
+            (ctx) => {
+              const outside = join(ctx.home, "outside.md");
+              // The file outside names this very link, so only the symbolic link itself can refuse it.
+              writeFileSync(
+                outside,
+                `---\ntitle: "Out"\nlink: "${LINK}"\nabsorbed: "${DATE}"\nmodel: "gemini-q"\n---\n\n${SECRET}\n`,
+              );
+              symlinkSync(outside, join(ctx.folder, NOTE));
+            },
+          ],
+        ]
+      : []),
     ["a folder", (ctx) => mkdirSync(join(ctx.folder, NOTE))],
     ["a regular file whose header names another link", (ctx) => writeFileSync(join(ctx.folder, NOTE), other)],
   ];
@@ -515,7 +653,10 @@ test("the result holds the note, the model that answered and each attempt; proje
   const secret = "the provider says something private";
   await flow(async (ctx) => {
     ctx.queueLink();
-    ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: secret } } });
+    ctx.gemini.queue("POST", INTERACTIONS, {
+      status: 503,
+      body: { error: { code: "service_unavailable", message: secret } },
+    });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
     const r = await absorb(ctx.config(), { source: LINK, project: " my project " }, noop);
     assert.deepEqual(Object.keys(r).sort(), ["attempts", "file_name", "model", "notice", "text"]);
@@ -531,7 +672,10 @@ test("the result holds the note, the model that answered and each attempt; proje
     assert.equal(readHeader(r.text).project, " my project ");
     assert.equal(readHeader(r.text).model, "gemini-b");
     assert.ok(r.text.endsWith(BODY));
-    assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a", "gemini-b"]);
+    assert.deepEqual(
+      ctx.sent().map((b) => b.model),
+      ["gemini-a", "gemini-b"],
+    );
   });
 });
 
@@ -539,10 +683,36 @@ test("each failure names its source, its step and one line", async () => {
   const bad = "https://example.org/watch?v=x";
   const rows = [
     ["source", (ctx) => ({ source: bad })],
-    ["upload", (ctx) => { ctx.gemini.queue("POST", UPLOAD, { status: 403, body: "no\nmore" }); return { source: ctx.videoFile() }; }],
-    ["gemini", (ctx) => { ctx.queueLink(); ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: "line one\nline two" }); return { source: LINK }; }],
-    ["check", (ctx) => { ctx.queueLink(); ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "nothing")); return { source: LINK }; }],
-    ["write", (ctx) => { writeFileSync(ctx.folder, "a file"); return { source: LINK }; }],
+    [
+      "upload",
+      (ctx) => {
+        ctx.gemini.queue("POST", UPLOAD, { status: 403, body: "no\nmore" });
+        return { source: ctx.videoFile() };
+      },
+    ],
+    [
+      "gemini",
+      (ctx) => {
+        ctx.queueLink();
+        ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: "line one\nline two" });
+        return { source: LINK };
+      },
+    ],
+    [
+      "check",
+      (ctx) => {
+        ctx.queueLink();
+        ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "nothing"));
+        return { source: LINK };
+      },
+    ],
+    [
+      "write",
+      (ctx) => {
+        writeFileSync(ctx.folder, "a file");
+        return { source: LINK };
+      },
+    ],
   ];
   for (const [step, prepare] of rows) {
     await flow(async (ctx) => {
@@ -565,7 +735,10 @@ test("every model at its daily limit gives the message, and the notes folder is 
     ctx.gemini.queue("POST", INTERACTIONS, daily());
     const f = await failed(absorb(ctx.config(), { source: LINK }, noop));
     assert.equal(f.step, "gemini");
-    assert.match(f.text, /every model failed: gemini-a: the daily count is spent \(Google: .*per day.*\); gemini-b: the daily count is spent/);
+    assert.match(
+      f.text,
+      /every model failed: gemini-a: the daily count is spent \(Google: .*per day.*\); gemini-b: the daily count is spent/,
+    );
     assert.match(f.text, /Try again after \d{4}-\d\d-\d\d \d\d:\d\d local time\.$/);
     assert.deepEqual(listing(ctx.folder), ["2026-01-01-keep.md"]);
   });
@@ -575,7 +748,9 @@ test("a first call runs the model check, then its attempt, and the state file is
   await flow(
     async (ctx) => {
       ctx.queueLink();
-      ctx.gemini.queue("GET", "/v1beta/models", { body: { models: [{ name: "models/gemini-x", supportedGenerationMethods: ["generateContent"] }] } });
+      ctx.gemini.queue("GET", "/v1beta/models", {
+        body: { models: [{ name: "models/gemini-x", supportedGenerationMethods: ["generateContent"] }] },
+      });
       ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-x", "PELICAN", { video: false }));
       ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-x"));
       const r = await absorb(ctx.config(), { source: LINK }, noop);
@@ -620,14 +795,23 @@ test("absorb of a link, absorb of a file and look send requests only to the Gemi
     ctx.youtube.queue("GET", "/watch", { body: WATCH });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "A screen."));
     await look(ctx.config(), { source: LINK }, noop);
-    assert.deepEqual(ctx.youtube.requests.map((q) => `${q.method} ${q.path}`), ["GET /oembed", "GET /watch", "GET /watch"]);
-    assert.deepEqual(ctx.gemini.requests.map((q) => `${q.method} ${q.path}`), [
-      `POST ${INTERACTIONS}`,
-      `POST ${UPLOAD}`, `POST ${UPLOAD}`, `POST ${UPLOAD}`, `POST ${UPLOAD}`,
-      `POST ${INTERACTIONS}`,
-      `DELETE /v1beta/${FILE_NAME}`,
-      `POST ${INTERACTIONS}`,
-    ]);
+    assert.deepEqual(
+      ctx.youtube.requests.map((q) => `${q.method} ${q.path}`),
+      ["GET /oembed", "GET /watch", "GET /watch"],
+    );
+    assert.deepEqual(
+      ctx.gemini.requests.map((q) => `${q.method} ${q.path}`),
+      [
+        `POST ${INTERACTIONS}`,
+        `POST ${UPLOAD}`,
+        `POST ${UPLOAD}`,
+        `POST ${UPLOAD}`,
+        `POST ${UPLOAD}`,
+        `POST ${INTERACTIONS}`,
+        `DELETE /v1beta/${FILE_NAME}`,
+        `POST ${INTERACTIONS}`,
+      ],
+    );
     for (const q of [...ctx.gemini.requests, ...ctx.youtube.requests]) assert.doesNotMatch(q.body, /safety/i);
   });
 });
@@ -644,7 +828,10 @@ test("a notes folder whose path is a file fails at step write before any request
 
 test("a notes folder setting that is not absolute fails absorb at step write before any request, naming the setting", async () => {
   await flow(async (ctx) => {
-    const config = ctx.config({ notesFolder: null, notesFolderError: 'the setting notes_folder must be an absolute path, got "rel"' });
+    const config = ctx.config({
+      notesFolder: null,
+      notesFolderError: 'the setting notes_folder must be an absolute path, got "rel"',
+    });
     const f = await failed(absorb(config, { source: LINK }, noop));
     assert.equal(f.step, "write");
     assert.match(f.detail, /notes_folder/);
@@ -653,9 +840,12 @@ test("a notes folder setting that is not absolute fails absorb at step write bef
 });
 
 // The plenty order is the reverse of best, so a call that wrongly takes the plenty order shows.
-const THREE = { state: freshState({ best: ["gemini-a", "gemini-b", "gemini-c"], plenty: ["gemini-c", "gemini-b", "gemini-a"] }) };
+const THREE = {
+  state: freshState({ best: ["gemini-a", "gemini-b", "gemini-c"], plenty: ["gemini-c", "gemini-b", "gemini-a"] }),
+};
 const SAVED = `2026-01-02-${ID}.md`;
-const savedText = (model) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\n${model === undefined ? "" : `model: "${model}"\n`}---\n\nOLD BODY\n`;
+const savedText = (model) =>
+  `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\n${model === undefined ? "" : `model: "${model}"\n`}---\n\nOLD BODY\n`;
 const busy = () => ({ status: 503, body: { error: { code: "service_unavailable", message: "x" } } });
 const save = (ctx, text) => {
   mkdirSync(ctx.folder);
@@ -669,12 +859,22 @@ test("again asks only the models above the saved note's model and replaces that 
     ctx.gemini.queue("POST", INTERACTIONS, busy());
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
     const r = await absorb(ctx.config({ plentyFirst: true }), { source: LINK, project: "p", again: true }, noop);
-    assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a", "gemini-b"]);
+    assert.deepEqual(
+      ctx.sent().map((b) => b.model),
+      ["gemini-a", "gemini-b"],
+    );
     assert.equal(r.file_name, SAVED);
     assert.equal(r.model, "gemini-b");
     assert.equal(r.text, readFileSync(join(ctx.folder, SAVED), "utf8"));
     assert.deepEqual(readHeader(r.text), {
-      title: TITLE, link: LINK, author: "freeCodeCamp.org", published: "2024-07-25", absorbed: DATE, length: "3218 s", model: "gemini-b", project: "p",
+      title: TITLE,
+      link: LINK,
+      author: "freeCodeCamp.org",
+      published: "2024-07-25",
+      absorbed: DATE,
+      length: "3218 s",
+      model: "gemini-b",
+      project: "p",
     });
     assert.ok(r.text.endsWith(BODY));
     assert.deepEqual(listing(ctx.folder), [SAVED]);
@@ -682,7 +882,8 @@ test("again asks only the models above the saved note's model and replaces that 
 });
 
 test("a note written again keeps the saved note's project when the call gives none, and a project of the call wins", async () => {
-  const savedWith = (project) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-b"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
+  const savedWith = (project) =>
+    `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-b"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
   const rows = [
     ["a saved project and none in the call", "old", {}, "old"],
     ["a project in the call", "old", { project: "new" }, "new"],
@@ -703,13 +904,34 @@ test("a note written again keeps the saved note's project when the call gives no
 test("a failed again leaves the notes folder as it was, the saved note byte for byte", async () => {
   const before = savedText("gemini-c");
   const rows = [
-    ["every better model failed", (ctx) => {
-      ctx.gemini.queue("POST", INTERACTIONS, busy());
-      ctx.gemini.queue("POST", INTERACTIONS, busy());
-    }, "gemini", ["gemini-a", "gemini-b"]],
-    ["an answer with no video token", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", BODY, { video: false })), "check", ["gemini-a"]],
-    ["a body with a fault", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "# Title\n")), "check", ["gemini-a"]],
-    ["a failed replace", (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a")), "write", ["gemini-a"], true],
+    [
+      "every better model failed",
+      (ctx) => {
+        ctx.gemini.queue("POST", INTERACTIONS, busy());
+        ctx.gemini.queue("POST", INTERACTIONS, busy());
+      },
+      "gemini",
+      ["gemini-a", "gemini-b"],
+    ],
+    [
+      "an answer with no video token",
+      (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", BODY, { video: false })),
+      "check",
+      ["gemini-a"],
+    ],
+    [
+      "a body with a fault",
+      (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "# Title\n")),
+      "check",
+      ["gemini-a"],
+    ],
+    [
+      "a failed replace",
+      (ctx) => ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a")),
+      "write",
+      ["gemini-a"],
+      true,
+    ],
   ];
   for (const [what, queue, step, asked, blocked] of rows) {
     await flow(async (ctx) => {
@@ -720,7 +942,11 @@ test("a failed again leaves the notes folder as it was, the saved note byte for 
       const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop)).finally(unblock);
       assert.equal(f.step, step, what);
       assert.equal(f.source, LINK, what);
-      assert.deepEqual(ctx.sent().map((b) => b.model), asked, what);
+      assert.deepEqual(
+        ctx.sent().map((b) => b.model),
+        asked,
+        what,
+      );
       assert.ok(f.detail.endsWith(` The saved note ${SAVED} stays.`), `${what}: ${f.detail}`);
       assert.deepEqual(listing(ctx.folder), [SAVED], what);
       assert.equal(readFileSync(join(ctx.folder, SAVED), "utf8"), before, what);
@@ -741,13 +967,22 @@ test("a failure of again ends its own text with a full stop before the sentence 
 test("again on a saved note that cannot be read, and with a refused key, names the saved note too", async () => {
   await flow(async (ctx) => {
     save(ctx, savedText("gemini-c"));
-    const held = () => async () => { throw Object.assign(new Error("in use"), { code: "EBUSY" }); };
-    const unread = await failed(withFs("readFile", held, () => absorb(ctx.config(), { source: LINK, again: true }, noop)));
+    const held = () => async () => {
+      throw Object.assign(new Error("in use"), { code: "EBUSY" });
+    };
+    const unread = await failed(
+      withFs("readFile", held, () => absorb(ctx.config(), { source: LINK, again: true }, noop)),
+    );
     assert.equal(unread.step, "write");
-    assert.equal(unread.detail, `the note ${SAVED} in the notes folder ${ctx.folder} cannot be read: EBUSY. The saved note ${SAVED} stays.`);
+    assert.equal(
+      unread.detail,
+      `the note ${SAVED} in the notes folder ${ctx.folder} cannot be read: EBUSY. The saved note ${SAVED} stays.`,
+    );
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
 
-    const badKey = JSON.parse(readFileSync(new URL("./fixtures/gemini/gemini-400-badkey.json", import.meta.url), "utf8"));
+    const badKey = JSON.parse(
+      readFileSync(new URL("./fixtures/gemini/gemini-400-badkey.json", import.meta.url), "utf8"),
+    );
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, { status: 400, body: badKey });
     ctx.gemini.queue("GET", "/v1beta/models", { status: 400, body: badKey });
@@ -766,7 +1001,10 @@ test("again on a note by the best model fails at step gemini with no attempt and
     const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop));
     assert.equal(f.step, "gemini");
     assert.equal(f.source, LINK);
-    assert.equal(f.detail, `gemini-a wrote the saved note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file. The saved note ${SAVED} stays.`);
+    assert.equal(
+      f.detail,
+      `gemini-a wrote the saved note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file. The saved note ${SAVED} stays.`,
+    );
     assert.deepEqual(ctx.sent(), []);
     assert.deepEqual(listing(ctx.folder), [SAVED]);
     assert.equal(readFileSync(join(ctx.folder, SAVED), "utf8"), before);
@@ -787,7 +1025,11 @@ test("again asks the whole best order when the saved note's model is unknown or 
       ctx.gemini.queue("POST", INTERACTIONS, busy());
       ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-c"));
       const r = await absorb(ctx.config(), { source: LINK, again: true }, noop);
-      assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a", "gemini-b", "gemini-c"], what);
+      assert.deepEqual(
+        ctx.sent().map((b) => b.model),
+        ["gemini-a", "gemini-b", "gemini-c"],
+        what,
+      );
       assert.equal(r.file_name, SAVED, what);
       assert.equal(readHeader(readFileSync(join(ctx.folder, SAVED), "utf8")).model, "gemini-c", what);
       assert.deepEqual(listing(ctx.folder), [SAVED], what);
@@ -802,7 +1044,10 @@ test("again with no saved note writes a new note under today's name, through the
     ctx.gemini.queue("POST", INTERACTIONS, busy());
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-c"));
     const r = await absorb(ctx.config({ plentyFirst: true }), { source: LINK, again: true }, noop);
-    assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a", "gemini-b", "gemini-c"]);
+    assert.deepEqual(
+      ctx.sent().map((b) => b.model),
+      ["gemini-a", "gemini-b", "gemini-c"],
+    );
     assert.equal(r.file_name, NOTE);
     assert.equal(r.text, readFileSync(join(ctx.folder, NOTE), "utf8"));
     assert.deepEqual(listing(ctx.folder), [NOTE]);
@@ -834,7 +1079,10 @@ test("again with order plenty is refused at step source with no request; order b
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
     const r = await absorb(ctx.config({ plentyFirst: true }), { source: LINK, again: true, order: "best" }, noop);
-    assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a"]);
+    assert.deepEqual(
+      ctx.sent().map((b) => b.model),
+      ["gemini-a"],
+    );
     assert.equal(r.file_name, SAVED);
     assert.equal(readHeader(r.text).absorbed, DATE);
   }, THREE);
@@ -842,7 +1090,8 @@ test("again with order plenty is refused at step source with no request; order b
 
 // gemini.test.js tests which reasons give a notice.
 test("notice names the better models that were busy, and only when this call wrote a link's note", async () => {
-  const LINE = "gemini-c wrote this note. Did not answer: gemini-a (busy), gemini-b (busy). To ask again later, call absorb with again: true.";
+  const LINE =
+    "gemini-c wrote this note. Did not answer: gemini-a (busy), gemini-b (busy). To ask again later, call absorb with again: true.";
   const rows = [
     ["two busy names above", {}, [busy(), busy(), answer("gemini-c")], LINE],
     ["the first attempt answering", {}, [answer("gemini-a")], null],
@@ -890,6 +1139,9 @@ test("a note written again has a notice when a better model was busy", async () 
     ctx.gemini.queue("POST", INTERACTIONS, busy());
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
     const r = await absorb(ctx.config(), { source: LINK, again: true }, noop);
-    assert.equal(r.notice, "gemini-b wrote this note. Did not answer: gemini-a (busy). To ask again later, call absorb with again: true.");
+    assert.equal(
+      r.notice,
+      "gemini-b wrote this note. Did not answer: gemini-a (busy). To ask again later, call absorb with again: true.",
+    );
   }, THREE);
 });

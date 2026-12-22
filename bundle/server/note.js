@@ -79,7 +79,8 @@ function firstFault(lines) {
     const line = lines[i];
     const bare = line.trim();
     if (fence !== null) {
-      if (bare !== "" && bare[0] === fence.char && fenceRun(bare) === bare.length && bare.length >= fence.length) fence = null;
+      if (bare !== "" && bare[0] === fence.char && fenceRun(bare) === bare.length && bare.length >= fence.length)
+        fence = null;
       continue;
     }
     if (bare.startsWith("```") || bare.startsWith("~~~")) {
@@ -133,12 +134,18 @@ export async function findNoteOfLink(folder, id) {
 
 function checkName(name) {
   if (name === "" || name !== basename(name) || name.includes("\\") || name.startsWith(".") || !name.endsWith(".md")) {
-    throw new Error(`the note name must be a plain file name that ends .md and does not start with a dot, got "${name}"`);
+    throw new Error(
+      `the note name must be a plain file name that ends .md and does not start with a dot, got "${name}"`,
+    );
   }
 }
 
 const writeFailure = (folder, error) =>
-  new Failure({ step: "write", source: folder, detail: `the notes folder ${folder} cannot be written: ${error.code ?? error.message}` });
+  new Failure({
+    step: "write",
+    source: folder,
+    detail: `the notes folder ${folder} cannot be written: ${error.code ?? error.message}`,
+  });
 
 // Never replaces a file. A hard link puts the note in place, because a link fails when the name is taken, where a rename
 // would replace the file. A file system without hard links gets a copy with COPYFILE_EXCL, which refuses a taken name

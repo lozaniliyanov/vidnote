@@ -39,7 +39,9 @@ export function againOrder(state, name) {
 
 // Previews and the moving `-latest` names are left out: they can change or go at any time.
 function testable(model) {
-  return model.methods.includes("generateContent") && !model.name.includes("preview") && !model.name.endsWith("-latest");
+  return (
+    model.methods.includes("generateContent") && !model.name.includes("preview") && !model.name.endsWith("-latest")
+  );
 }
 
 function stale(verdict, now) {
@@ -114,7 +116,10 @@ async function testCall(config, name) {
   const clip = readFileSync(asset("assets/model-check.mp4"), "base64");
   return callModels(config, {
     order: [name],
-    parts: [{ type: "text", text: prompt }, { type: "video", data: clip, mime_type: "video/mp4" }],
+    parts: [
+      { type: "text", text: prompt },
+      { type: "video", data: clip, mime_type: "video/mp4" },
+    ],
     limitMs: config.limits.testCallMs,
     keepProviderText: true,
     onAttempt: () => {},

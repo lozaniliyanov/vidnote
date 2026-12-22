@@ -1,9 +1,28 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, readdirSync, readFileSync, existsSync } from "node:fs";
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+  symlinkSync,
+  chmodSync,
+  readdirSync,
+  readFileSync,
+  existsSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { noteName, header, noteText, checkBody, findNoteOfLink, readHeader, replaceNote, writeNote } from "../server/note.js";
+import {
+  noteName,
+  header,
+  noteText,
+  checkBody,
+  findNoteOfLink,
+  readHeader,
+  replaceNote,
+  writeNote,
+} from "../server/note.js";
 import { Failure } from "../server/failure.js";
 import { localDate } from "../server/util.js";
 import { CAN_SYMLINK, NO_POSIX_MODES, blockReplace, withFs } from "./platform.js";
@@ -89,7 +108,16 @@ test("a value with a quote, a colon and a line break stays one JSON string", () 
   const text = header(nasty);
   assert.equal(text.split("\n").length, 11);
   assert.ok(text.includes('title: "He said \\"hi\\": ok\\nnext\\r\\n---\\\\ end"'));
-  assert.deepEqual(readHeader(text + "\nbody\n"), { title: nasty.title, link: full.link, author: "a: b", published: "2026-12-01", absorbed: "2026-12-20", length: "563 s", model: "gemini-3.8-flash", project: "my-project" });
+  assert.deepEqual(readHeader(text + "\nbody\n"), {
+    title: nasty.title,
+    link: full.link,
+    author: "a: b",
+    published: "2026-12-01",
+    absorbed: "2026-12-20",
+    length: "563 s",
+    model: "gemini-3.8-flash",
+    project: "my-project",
+  });
 });
 
 test("each unknown value leaves its key out", () => {
@@ -139,17 +167,23 @@ test("readHeader reads the keys of a written header and nothing else", () => {
 const SECTIONS = ["Summary", "Points", "Names", "Unclear", "Exact text"];
 const section = (name) => `## ${name}\n\ntext of ${name}\n`;
 const goodBody = SECTIONS.map(section).join("\n");
-const without = (name) => SECTIONS.filter((s) => s !== name).map(section).join("\n");
+const without = (name) =>
+  SECTIONS.filter((s) => s !== name)
+    .map(section)
+    .join("\n");
 const bodyOf = (...names) => names.map(section).join("\n");
 
 function checkFails(body, fault) {
-  assert.throws(() => checkBody(body, "src"), (e) => {
-    assert.ok(e instanceof Failure);
-    assert.equal(e.step, "check");
-    assert.equal(e.source, "src");
-    assert.match(e.detail, fault);
-    return true;
-  });
+  assert.throws(
+    () => checkBody(body, "src"),
+    (e) => {
+      assert.ok(e instanceof Failure);
+      assert.equal(e.step, "check");
+      assert.equal(e.source, "src");
+      assert.match(e.detail, fault);
+      return true;
+    },
+  );
 }
 
 test("a good body passes and comes back normalised", () => {
@@ -157,28 +191,58 @@ test("a good body passes and comes back normalised", () => {
   assert.equal(checkBody(goodBody.replace(/\n$/, ""), "src"), goodBody.replace(/\n$/, ""));
   assert.equal(checkBody(goodBody + "\n", "src"), goodBody.replace(/\n$/, "") + "\n");
   assert.equal(checkBody(goodBody.replaceAll("\n", "\r\n"), "src"), goodBody.replace(/\n$/, ""));
-  assert.equal(checkBody("## Summary  \n## Points\n## Names\n## Unclear\n## Exact text", "src"), "## Summary  \n## Points\n## Names\n## Unclear\n## Exact text");
-  assert.equal(checkBody("\n## Summary\n## Points\n## Names\n## Unclear\n## Exact text", "src").startsWith("\n## Summary"), true);
+  assert.equal(
+    checkBody("## Summary  \n## Points\n## Names\n## Unclear\n## Exact text", "src"),
+    "## Summary  \n## Points\n## Names\n## Unclear\n## Exact text",
+  );
+  assert.equal(
+    checkBody("\n## Summary\n## Points\n## Names\n## Unclear\n## Exact text", "src").startsWith("\n## Summary"),
+    true,
+  );
 });
 
 test("each fault fails at step check and is named", () => {
   const rows = [];
   for (const name of SECTIONS) rows.push([`missing ${name}`, without(name), new RegExp(`missing heading ${name}`)]);
-  rows.push(["Names twice", bodyOf("Summary", "Points", "Names", "Names", "Unclear", "Exact text"), /heading Names twice/]);
+  rows.push([
+    "Names twice",
+    bodyOf("Summary", "Points", "Names", "Names", "Unclear", "Exact text"),
+    /heading Names twice/,
+  ]);
   rows.push(["Summary twice", goodBody + "\n## Summary\n", /heading Summary twice/]);
-  rows.push(["two headings out of order", bodyOf("Summary", "Names", "Points", "Unclear", "Exact text"), /Names before Points/]);
-  rows.push(["the last two swapped", bodyOf("Summary", "Points", "Names", "Exact text", "Unclear"), /Exact text before Unclear/]);
+  rows.push([
+    "two headings out of order",
+    bodyOf("Summary", "Names", "Points", "Unclear", "Exact text"),
+    /Names before Points/,
+  ]);
+  rows.push([
+    "the last two swapped",
+    bodyOf("Summary", "Points", "Names", "Exact text", "Unclear"),
+    /Exact text before Unclear/,
+  ]);
   rows.push(["a title line", "# A title\n\n" + goodBody, /title heading at line 1/]);
   rows.push(["a title line late", goodBody + "\n# Late\n", /title heading at line \d+/]);
   rows.push(["another heading", goodBody + "\n## Extra\n", /unknown heading Extra at line \d+/]);
   rows.push(["a heading with another case", goodBody.replace("## Points", "## points"), /unknown heading points/]);
   rows.push(["a fence that never closes", "```\n" + goodBody, /missing heading Summary/]);
-  rows.push(["a fence closed by another character", "## Summary\n```\n~~~\n## Points\n## Names\n## Unclear\n## Exact text\n", /missing heading Points/]);
-  rows.push(["a short fence does not close a long one", "## Summary\n````\n```\n## Points\n## Names\n## Unclear\n## Exact text\n", /missing heading Points/]);
+  rows.push([
+    "a fence closed by another character",
+    "## Summary\n```\n~~~\n## Points\n## Names\n## Unclear\n## Exact text\n",
+    /missing heading Points/,
+  ]);
+  rows.push([
+    "a short fence does not close a long one",
+    "## Summary\n````\n```\n## Points\n## Names\n## Unclear\n## Exact text\n",
+    /missing heading Points/,
+  ]);
   rows.push(["an indented heading", goodBody.replace("## Names", "  ## Names"), /missing heading Names/]);
   rows.push(["the title wins over a missing heading", "# T\n" + without("Names"), /title heading/]);
   rows.push(["the unknown heading wins over a missing one", "## Extra\n" + without("Names"), /unknown heading Extra/]);
-  rows.push(["the first line fault is the first by line", "## Extra\n# T\n" + goodBody, /unknown heading Extra at line 1/]);
+  rows.push([
+    "the first line fault is the first by line",
+    "## Extra\n# T\n" + goodBody,
+    /unknown heading Extra at line 1/,
+  ]);
   rows.push(["missing wins over twice", bodyOf("Summary", "Summary", "Points"), /missing heading Names/]);
   for (const [, body, fault] of rows) checkFails(body, fault);
 });
@@ -190,7 +254,10 @@ test("a heading inside a backtick fence or a tilde fence counts as nothing", () 
     ["a tilde fence", goodBody + "\n~~~\n## Extra\n~~~\n"],
     ["a fence with a language", goodBody + "\n```js\n## Extra\n```\n"],
     ["a longer closing fence", goodBody + "\n```\n## Extra\n`````\n"],
-    ["a fenced real heading is not counted but another is", "## Summary\n```\n## Points\n```\n## Points\n## Names\n## Unclear\n## Exact text\n"],
+    [
+      "a fenced real heading is not counted but another is",
+      "## Summary\n```\n## Points\n```\n## Points\n## Names\n## Unclear\n## Exact text\n",
+    ],
     ["a fence inside prose before the first heading", "```\n## Extra\n```\n" + goodBody],
     ["a different fence inside a fence", goodBody + "\n```\n~~~\n## Extra\n```\n"],
   ];
@@ -226,8 +293,16 @@ test("a note of the link is found under any date", async () => {
     ["long ago", { [`2020-01-01-${ID}.md`]: "x" }],
     ["among others", { [`2026-12-20-${ID}.md`]: "x", "2026-12-20-other-clip.md": "x", "notes.txt": "x" }],
   ];
-  for (const [name, files] of rows) assert.equal(await findNoteOfLink(plant(files), ID), Object.keys(files).find((n) => n.includes(ID)), name);
-  assert.equal(await findNoteOfLink(plant({ [`2020-01-01-${ID}.md`]: "x", [`2026-12-20-${ID}.md`]: "x" }), ID), `2026-12-20-${ID}.md`);
+  for (const [name, files] of rows)
+    assert.equal(
+      await findNoteOfLink(plant(files), ID),
+      Object.keys(files).find((n) => n.includes(ID)),
+      name,
+    );
+  assert.equal(
+    await findNoteOfLink(plant({ [`2020-01-01-${ID}.md`]: "x", [`2026-12-20-${ID}.md`]: "x" }), ID),
+    `2026-12-20-${ID}.md`,
+  );
 });
 
 test("a name that is not the note of the link is not found", async () => {
@@ -248,7 +323,12 @@ test("a name that is not the note of the link is not found", async () => {
   assert.equal(await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: "dir" }), ID), null, "a folder of that name");
   const target = join(fresh(), "t.md");
   writeFileSync(target, "x");
-  if (CAN_SYMLINK) assert.equal(await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: { link: target } }), ID), null, "a symbolic link");
+  if (CAN_SYMLINK)
+    assert.equal(
+      await findNoteOfLink(plant({ [`2026-12-20-${ID}.md`]: { link: target } }), ID),
+      null,
+      "a symbolic link",
+    );
   assert.equal(await findNoteOfLink(join(root, "nothing-here"), ID), null, "a missing folder");
   assert.equal(await findNoteOfLink(plant({ "a.md": "x" }), ID), null, "an unrelated folder");
 });
@@ -277,19 +357,27 @@ test("a path that is a file fails at step write and names the path", async () =>
   assert.deepEqual(readdirSync(folder), ["a-file"]);
 });
 
-test("a folder that cannot be written fails at step write, names the path and leaves no file", { skip: NO_POSIX_MODES }, async () => {
-  assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from writing; run the suite as a normal user");
-  const folder = fresh();
-  chmodSync(folder, 0o555);
-  await assert.rejects(writeNote(folder, "n.md", "text"), (e) => {
-    assert.ok(e instanceof Failure);
-    assert.equal(e.step, "write");
-    assert.ok(e.detail.includes(folder), e.detail);
-    return true;
-  });
-  chmodSync(folder, 0o755);
-  assert.deepEqual(readdirSync(folder), []);
-});
+test(
+  "a folder that cannot be written fails at step write, names the path and leaves no file",
+  { skip: NO_POSIX_MODES },
+  async () => {
+    assert.notEqual(
+      process.getuid(),
+      0,
+      "this test cannot hold as root: chmod does not stop root from writing; run the suite as a normal user",
+    );
+    const folder = fresh();
+    chmodSync(folder, 0o555);
+    await assert.rejects(writeNote(folder, "n.md", "text"), (e) => {
+      assert.ok(e instanceof Failure);
+      assert.equal(e.step, "write");
+      assert.ok(e.detail.includes(folder), e.detail);
+      return true;
+    });
+    chmodSync(folder, 0o755);
+    assert.deepEqual(readdirSync(folder), []);
+  },
+);
 
 test("the note is in place with its text and no temporary file stays", async () => {
   const folder = fresh();
@@ -312,14 +400,18 @@ test("when link is refused the copy writes, and does not replace either", async 
     throw Object.assign(new Error("not permitted"), { code: "EPERM" });
   };
   const folder = fresh();
-  await withFs("link", () => refusing, async () => {
-    assert.deepEqual(await writeNote(folder, "n.md", "new"), { status: "written", name: "n.md" });
-    assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
-    assert.deepEqual(readdirSync(folder), ["n.md"]);
-    assert.deepEqual(await writeNote(folder, "n.md", "newer"), { status: "taken", name: "n.md" });
-    assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
-    assert.deepEqual(readdirSync(folder), ["n.md"]);
-  });
+  await withFs(
+    "link",
+    () => refusing,
+    async () => {
+      assert.deepEqual(await writeNote(folder, "n.md", "new"), { status: "written", name: "n.md" });
+      assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
+      assert.deepEqual(readdirSync(folder), ["n.md"]);
+      assert.deepEqual(await writeNote(folder, "n.md", "newer"), { status: "taken", name: "n.md" });
+      assert.equal(readFileSync(join(folder, "n.md"), "utf8"), "new");
+      assert.deepEqual(readdirSync(folder), ["n.md"]);
+    },
+  );
 });
 
 test("a link that fails with EEXIST means taken, with no copy", async () => {
@@ -327,7 +419,14 @@ test("a link that fails with EEXIST means taken, with no copy", async () => {
     throw Object.assign(new Error("exists"), { code: "EEXIST" });
   };
   const folder = fresh();
-  assert.deepEqual(await withFs("link", () => taken, () => writeNote(folder, "n.md", "new")), { status: "taken", name: "n.md" });
+  assert.deepEqual(
+    await withFs(
+      "link",
+      () => taken,
+      () => writeNote(folder, "n.md", "new"),
+    ),
+    { status: "taken", name: "n.md" },
+  );
   assert.deepEqual(readdirSync(folder), []);
 });
 
@@ -340,7 +439,11 @@ test("no temporary file stays after a failed copy either", async () => {
   mkdirSync(join(folder, "n.md"));
   let outcome;
   try {
-    outcome = await withFs("link", () => refusing, () => writeNote(folder, "n.md", "new"));
+    outcome = await withFs(
+      "link",
+      () => refusing,
+      () => writeNote(folder, "n.md", "new"),
+    );
   } catch (e) {
     assert.ok(e instanceof Failure);
     assert.equal(e.step, "write");
@@ -368,7 +471,10 @@ test("replaceNote writes through a temporary file and leaves none, in success an
   assert.equal(readFileSync(join(folder, "2026-01-02-x.md"), "utf8"), "new\n");
   assert.deepEqual(readdirSync(folder), ["2026-01-02-x.md"]);
   // The old note can be deleted during the call; the new one is written all the same.
-  assert.deepEqual(await replaceNote(folder, "2026-01-03-y.md", "other\n"), { status: "written", name: "2026-01-03-y.md" });
+  assert.deepEqual(await replaceNote(folder, "2026-01-03-y.md", "other\n"), {
+    status: "written",
+    name: "2026-01-03-y.md",
+  });
   assert.deepEqual(readdirSync(folder).sort(), ["2026-01-02-x.md", "2026-01-03-y.md"]);
 
   // Failure. The saved note stays byte for byte.
@@ -390,7 +496,8 @@ test("replaceNote writes through a temporary file and leaves none, in success an
   await assert.rejects(replaceNote(saved, "2026-01-02-x.md", "new\n"), failure(saved)).finally(unblock);
   assert.equal(readFileSync(join(saved, "2026-01-02-x.md"), "utf8"), "old\n");
   assert.deepEqual(readdirSync(saved), ["2026-01-02-x.md"]);
-  for (const name of ["", "a/b.md", ".hidden.md", "a.txt"]) await assert.rejects(replaceNote(saved, name, "x"), /name/, name);
+  for (const name of ["", "a/b.md", ".hidden.md", "a.txt"])
+    await assert.rejects(replaceNote(saved, name, "x"), /name/, name);
   assert.deepEqual(readdirSync(saved), ["2026-01-02-x.md"]);
 });
 

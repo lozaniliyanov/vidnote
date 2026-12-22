@@ -48,7 +48,10 @@ test("oEmbed gives the title and the author, and its request names the canonical
 test("an oEmbed request that gets no answer within its limit fails at step source", async () => {
   await flow(async (ctx) => {
     ctx.youtube.queue("GET", "/oembed", { delayMs: 1500, body: OEMBED });
-    await assert.rejects(readOembed(ctx.config(), LINK, LINK), (e) => e instanceof Failure && e.step === "source" && e.detail.includes(LINK));
+    await assert.rejects(
+      readOembed(ctx.config(), LINK, LINK),
+      (e) => e instanceof Failure && e.step === "source" && e.detail.includes(LINK),
+    );
   });
 });
 

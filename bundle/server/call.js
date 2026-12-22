@@ -33,7 +33,8 @@ export function readSource(source) {
 // The video item of a link. A range replaces the sampling by length.
 export function linkItem(parsed, { lengthSeconds = null, range = null } = {}) {
   if (range !== null) return { type: "video", uri: parsed.link, processing: { type: "static", ...range } };
-  if (lengthSeconds !== null && lengthSeconds >= LONG_SECONDS) return { type: "video", uri: parsed.link, processing: { type: "static", fps: 0.25 } };
+  if (lengthSeconds !== null && lengthSeconds >= LONG_SECONDS)
+    return { type: "video", uri: parsed.link, processing: { type: "static", fps: 0.25 } };
   return { type: "video", uri: parsed.link };
 }
 
@@ -55,7 +56,9 @@ function countsVideo(usage) {
     ([key, list]) =>
       key.endsWith("_tokens_by_modality") &&
       Array.isArray(list) &&
-      list.some((e) => isObject(e) && typeof e.modality === "string" && e.modality.toLowerCase() === "video" && e.tokens > 0),
+      list.some(
+        (e) => isObject(e) && typeof e.modality === "string" && e.modality.toLowerCase() === "video" && e.tokens > 0,
+      ),
   );
 }
 
@@ -67,7 +70,8 @@ export async function ask(config, { orderChoice, again = false, upTo, parts, sou
   try {
     state = await ensureChecked(config);
   } catch (error) {
-    if (error instanceof StateFault) throw new Failure({ step: "gemini", source, detail: detail(error.message, config.key) });
+    if (error instanceof StateFault)
+      throw new Failure({ step: "gemini", source, detail: detail(error.message, config.key) });
     throw error;
   }
   const order = again ? againOrder(state, upTo) : orderFor(state, config.plentyFirst, orderChoice);
@@ -75,14 +79,34 @@ export async function ask(config, { orderChoice, again = false, upTo, parts, sou
     const why = `${upTo} wrote the saved note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file.`;
     throw new Failure({ step: "gemini", source, detail: detail(why, config.key) });
   }
-  const result = await callModels(config, { order, parts, limitMs: config.limits.attemptMs, keepProviderText, onAttempt: notify });
+  const result = await callModels(config, {
+    order,
+    parts,
+    limitMs: config.limits.attemptMs,
+    keepProviderText,
+    onAttempt: notify,
+  });
   if (!result.ok) {
     // A failure at step key names no source: the key is wrong for every source.
     const detailText = mask(result.detail, config.key);
-    throw result.step === "key" ? new Failure({ step: "key", detail: detailText }) : new Failure({ step: result.step, source, detail: detailText });
+    throw result.step === "key"
+      ? new Failure({ step: "key", detail: detailText })
+      : new Failure({ step: result.step, source, detail: detailText });
   }
   if (!countsVideo(result.usage)) {
-    throw new Failure({ step: "check", source, detail: detail(`the answer of ${result.model} counts no video token: the model did not see the video`, config.key) });
+    throw new Failure({
+      step: "check",
+      source,
+      detail: detail(
+        `the answer of ${result.model} counts no video token: the model did not see the video`,
+        config.key,
+      ),
+    });
   }
-  return { text: result.text, model: result.model, attempts: attemptRecords(result), notice: noticeText(result, state.best) };
+  return {
+    text: result.text,
+    model: result.model,
+    attempts: attemptRecords(result),
+    notice: noticeText(result, state.best),
+  };
 }

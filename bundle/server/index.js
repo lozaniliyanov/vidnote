@@ -40,7 +40,10 @@ function progress(extra) {
   if (token === undefined) return () => {};
   return ({ model, number, total }) => {
     extra
-      .sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: number, total, message: `trying ${model}` } })
+      .sendNotification({
+        method: "notifications/progress",
+        params: { progressToken: token, progress: number, total, message: `trying ${model}` },
+      })
       .catch((error) => log(`a progress message was not sent: ${error.message}`));
   };
 }

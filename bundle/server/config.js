@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
 // The manifest is the one place of the name and the version.
-export const { name: NAME, version: VERSION } = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+export const { name: NAME, version: VERSION } = JSON.parse(
+  readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+);
 
 export const ENV = Object.freeze({
   key: "GEMINI_API_KEY",
