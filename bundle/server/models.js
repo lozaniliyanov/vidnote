@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { callModels, listModels } from "./gemini.js";
 import { readState, writeState } from "./state.js";
 import { mask } from "./mask.js";
-import { MODEL_CHECK_CLIP_BASE64 } from "./clip.js";
 import { isObject, parseJson } from "./util.js";
 
 const ORDER_NAMES = ["best", "plenty"];
@@ -112,9 +111,10 @@ const log = (config, text) => config.log(mask(text, config.key));
 
 async function testCall(config, name) {
   const prompt = readFileSync(asset("prompts/model-check.md"), "utf8");
+  const clip = readFileSync(asset("assets/model-check.mp4"), "base64");
   return callModels(config, {
     order: [name],
-    parts: [{ type: "text", text: prompt }, { type: "video", data: MODEL_CHECK_CLIP_BASE64, mime_type: "video/mp4" }],
+    parts: [{ type: "text", text: prompt }, { type: "video", data: clip, mime_type: "video/mp4" }],
     limitMs: config.limits.testCallMs,
     keepProviderText: true,
     onAttempt: () => {},

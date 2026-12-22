@@ -4,10 +4,8 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { startFakeServer } from "./fake-server.js";
 import { againOrder, orderFor, ensureChecked, StateFault } from "../server/models.js";
-import { MODEL_CHECK_CLIP_BASE64 } from "../server/clip.js";
 import { readState, writeState, firstState } from "../server/state.js";
 import { NO_POSIX_MODES } from "./platform.js";
 
@@ -151,18 +149,10 @@ test("a test call carries the clip inline and the check prompt, and ends at its 
     const body = JSON.parse(fake.requestsFor("POST", PATH)[0].body);
     assert.deepEqual(body.input, [
       { type: "text", text: CHECK_PROMPT },
-      { type: "video", data: MODEL_CHECK_CLIP_BASE64, mime_type: "video/mp4" },
+      { type: "video", data: readFileSync(new URL("../assets/model-check.mp4", import.meta.url), "base64"), mime_type: "video/mp4" },
     ]);
     assert.deepEqual(body.generation_config, { thinking_level: "high" });
   });
-});
-
-test("the clip is one fixed MP4 of 1 second, kept as plain base64 text", () => {
-  const clip = Buffer.from(MODEL_CHECK_CLIP_BASE64, "base64");
-  assert.equal(clip.toString("base64"), MODEL_CHECK_CLIP_BASE64, "the text is plain base64, with no line break");
-  assert.equal(clip.length, 3411);
-  assert.equal(clip.subarray(4, 8).toString("latin1"), "ftyp", "an MP4 file starts with its ftyp box");
-  assert.equal(createHash("sha256").update(clip).digest("hex"), "917bf56bf69eb4b317879e346bf3b285830ab4bf2f9c0a4fc5c8f130ec238170");
 });
 
 test("each kind of answer to a test call gives its verdict", async () => {

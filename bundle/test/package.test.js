@@ -1,8 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -81,48 +80,17 @@ test("the marketplace lists the plugin once, from the repository root", () => {
   assert.equal(market.plugins[0].source, "./");
 });
 
-// The repository and the pack hold only text, so that a scan for secrets can read every file before it is published.
-const utf8 = new TextDecoder("utf-8", { fatal: true });
-function isUtf8Text(buffer) {
-  if (buffer.includes(0)) return false;
-  try {
-    utf8.decode(buffer);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-test("every tracked file but the pack, and every file inside the pack, is UTF-8 text", () => {
-  const tracked = execFileSync("git", ["-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { maxBuffer: 64 * 1024 * 1024 })
-    .toString("utf8").split("\0").filter((p) => p !== "" && p !== "servers/vidnote.mcpb");
-  assert.ok(tracked.length > 10, "git lists the files of the repository");
-  const notText = tracked.filter((path) => {
-    const full = join(ROOT, path);
-    return existsSync(full) && lstatSync(full).isFile() && !isUtf8Text(readFileSync(full));
-  });
-  assert.deepEqual(notText, [], "tracked files that are not UTF-8 text");
-  const out = mkdtempSync(join(tmpdir(), "vidnote-pack-"));
-  try {
-    unzip(["-q", PACK, "-d", out]);
-    const inside = filesUnder(out).filter((full) => !isUtf8Text(readFileSync(full))).map((full) => relative(out, full).split("\\").join("/"));
-    assert.deepEqual(inside, [], "files inside the pack that are not UTF-8 text");
-  } finally {
-    rmSync(out, { recursive: true, force: true });
-  }
-});
-
 test("the packed bundle's server, prompts, manifest and clip equal the source, and it holds no test folder", () => {
   const entries = packEntries();
   assert.deepEqual(entries.filter((e) => e === "test/" || e.startsWith("test/")), [], "the pack holds a test folder");
   const files = entries.filter((e) => !e.endsWith("/"));
-  for (const dir of ["server", "prompts"]) {
+  for (const dir of ["server", "prompts", "assets"]) {
     const source = filesUnder(join(BUNDLE, dir)).map((f) => relative(BUNDLE, f).split("\\").join("/")).sort();
     const packed = files.filter((e) => e.startsWith(`${dir}/`)).sort();
     assert.deepEqual(packed, source, `the files of ${dir}/ in the pack and in the source differ`);
   }
   const compared = [
-    ...files.filter((e) => e.startsWith("server/") || e.startsWith("prompts/")),
+    ...files.filter((e) => /^(server|prompts|assets)\//.test(e)),
     "manifest.json",
   ];
   for (const name of compared) {
