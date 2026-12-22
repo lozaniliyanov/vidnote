@@ -1,10 +1,10 @@
-// The tool look: describes a link or a video file and keeps nothing. The question and the description are never logged,
+// The tool look: describes a link or a video file and saves nothing. The question and the description are never logged,
 // and a failure shows no text of Google's answer, because that text could repeat them.
 import { readWatchPage } from "./youtube.js";
 import { checkRange } from "./source.js";
 import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from "./call.js";
 
-export async function look(config, { source, question, from, to, model: orderChoice }, notify) {
+export async function look(config, { source, question, from, to, order: orderChoice }, notify) {
   requireKey(config);
   const parsed = readSource(source);
   const range = checkRange(parsed.kind, from, to, source);

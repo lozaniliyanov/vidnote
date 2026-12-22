@@ -1,4 +1,4 @@
-// Searches the kept notes and reads one of them. Only regular .md files directly in the notes folder are opened: a
+// Searches the saved notes and reads one of them. Only regular .md files directly in the notes folder are opened: a
 // symbolic link could point to a file outside it.
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ async function listing(folder) {
   }
 }
 
-// Finds the notes that hold a fixed text, in any letter case. File names start with the date, so descending order
+// Finds the notes that contain a text, in any letter case. File names start with the date, so descending order
 // gives the newest first.
 export async function searchNotes(folder, query, limit) {
   if (query.includes("\u0000") || oneLine(query) !== query) throw new Refusal("the query must not hold a line break or a NUL character");
@@ -36,7 +36,7 @@ export async function searchNotes(folder, query, limit) {
     const at = lines.findIndex((l) => l.toLowerCase().includes(wanted));
     if (at < 0) continue;
     const head = readHeader(text) ?? {};
-    const hit = { name };
+    const hit = { file_name: name };
     if (head.title !== undefined) hit.title = head.title;
     if (head.project !== undefined) hit.project = head.project;
     found.push({ ...hit, line: at + 1, text: lines[at] });
@@ -46,7 +46,7 @@ export async function searchNotes(folder, query, limit) {
 
 // The name comes from the caller, so everything that could lead out of the notes folder is refused.
 export async function readNote(folder, name) {
-  const fault = (why) => new Refusal(`the name "${name}" is refused: ${why}`);
+  const fault = (why) => new Refusal(`the file_name "${name}" is refused: ${why}`);
   if (name.includes("\u0000")) throw fault("it holds a NUL character");
   if (name.includes("/")) throw fault("it holds a /");
   if (name.includes("\\")) throw fault("it holds a \\");
@@ -63,5 +63,5 @@ export async function readNote(folder, name) {
   if (stat.isSymbolicLink()) throw fault("it is a symbolic link");
   if (stat.isDirectory()) throw fault("it is a folder");
   if (!stat.isFile()) throw fault("it is not a regular file");
-  return { name, text: await readFile(path, "utf8") };
+  return { file_name: name, text: await readFile(path, "utf8") };
 }

@@ -10,10 +10,10 @@ import { Failure, Refusal } from "../server/failure.js";
 async function harness(overrides = {}) {
   const calls = [];
   const answer = {
-    absorb: { note: "2026-12-20-abcdefghijk.md", text: "text", model: "m" },
-    look: { description: "d", model: "m" },
+    absorb: { file_name: "2026-12-20-abcdefghijk.md", text: "text", model: "m", attempts: [] },
+    look: { description: "d", model: "m", attempts: [] },
     search_notes: { notes: [] },
-    read_note: { name: "a.md", text: "t" },
+    read_note: { file_name: "a.md", text: "t" },
   };
   const handlers = {};
   for (const name of Object.keys(answer)) {
@@ -43,17 +43,38 @@ const VALID = {
   absorb: { source: "https://youtu.be/abcdefghijk" },
   look: { source: "https://youtu.be/abcdefghijk" },
   search_notes: { query: "x" },
-  read_note: { name: "a.md" },
+  read_note: { file_name: "a.md" },
 };
 
-test("the server offers the four tools and no other", async () => {
+// Every object schema inside a JSON schema, the outer one included.
+function objectsOf(schema) {
+  if (schema === null || typeof schema !== "object") return [];
+  return [...(schema.type === "object" ? [schema] : []), ...Object.values(schema).flatMap(objectsOf)];
+}
+
+test("the server offers the four tools and no other, each with closed schemas", async () => {
   const h = await harness();
   const { tools } = await h.client.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), ["absorb", "look", "read_note", "search_notes"]);
   for (const t of tools) {
-    assert.equal(t.inputSchema.additionalProperties, false, `${t.name} closed`);
+    for (const [what, schema] of [["input", t.inputSchema], ["output", t.outputSchema]]) {
+      assert.ok(objectsOf(schema).length > 0, `${t.name} has an ${what} schema`);
+      for (const object of objectsOf(schema)) assert.equal(object.additionalProperties, false, `${t.name}: a closed ${what}`);
+    }
     assert.ok(t.description.length > 20, `${t.name} described`);
   }
+  await h.close();
+});
+
+test("the annotations say which tools only read and which reach the internet", async () => {
+  const h = await harness();
+  const { tools } = await h.client.listTools();
+  assert.deepEqual(Object.fromEntries(tools.map((t) => [t.name, t.annotations])), {
+    absorb: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    look: { readOnlyHint: true, openWorldHint: true },
+    search_notes: { readOnlyHint: true, openWorldHint: false },
+    read_note: { readOnlyHint: true, openWorldHint: false },
+  });
   await h.close();
 });
 
@@ -73,10 +94,17 @@ test("again takes true or false, and another type is refused naming again", asyn
 
 test("each tool refuses an unknown argument, names it, and its handler is not called", async () => {
   const h = await harness();
-  for (const name of Object.keys(VALID)) {
-    const r = await h.call(name, { ...VALID[name], bogus_arg: 1 });
-    assert.equal(r.refused, true, name);
-    assert.match(r.text, /bogus_arg/, name);
+  const rows = [
+    ...Object.keys(VALID).map((name) => [name, { bogus_arg: 1 }, "bogus_arg"]),
+    // The names of earlier versions.
+    ["absorb", { model: "best" }, "model"],
+    ["look", { model: "best" }, "model"],
+    ["read_note", { name: "a.md" }, "name"],
+  ];
+  for (const [name, extra, arg] of rows) {
+    const r = await h.call(name, { ...VALID[name], ...extra });
+    assert.equal(r.refused, true, `${name} ${arg}`);
+    assert.match(r.text, new RegExp(`Unrecognized key.*'${arg}'`), `${name} ${arg}`);
   }
   assert.equal(h.calls.length, 0);
   await h.close();
@@ -87,10 +115,10 @@ test("each tool refuses a wrong type, a value out of its set and a non-whole num
   const rows = [
     ["absorb", { source: 5 }, "source"],
     ["absorb", { source: "x", project: 5 }, "project"],
-    ["absorb", { source: "x", model: "cheap" }, "model"],
+    ["absorb", { source: "x", order: "cheap" }, "order"],
     ["look", { source: 5 }, "source"],
     ["look", { source: "x", question: 5 }, "question"],
-    ["look", { source: "x", model: "cheap" }, "model"],
+    ["look", { source: "x", order: "cheap" }, "order"],
     ["look", { source: "x", from: 1.5 }, "from"],
     ["look", { source: "x", to: "9" }, "to"],
     ["look", { source: "x", from: -1 }, "from"],
@@ -100,9 +128,9 @@ test("each tool refuses a wrong type, a value out of its set and a non-whole num
     ["search_notes", { query: "x", limit: 51 }, "limit"],
     ["search_notes", { query: "x", limit: 2.5 }, "limit"],
     ["search_notes", { query: "x", limit: "5" }, "limit"],
-    ["read_note", { name: 5 }, "name"],
+    ["read_note", { file_name: 5 }, "file_name"],
     ["absorb", {}, "source"],
-    ["read_note", {}, "name"],
+    ["read_note", {}, "file_name"],
   ];
   for (const [tool, args, arg] of rows) {
     const r = await h.call(tool, args);
@@ -113,7 +141,7 @@ test("each tool refuses a wrong type, a value out of its set and a non-whole num
   await h.close();
 });
 
-test("a blank source, project, question, query or name is refused and names the argument", async () => {
+test("a blank source, project, question, query or file_name is refused and names the argument", async () => {
   const h = await harness();
   const rows = [
     ["absorb", { source: "  " }, "source"],
@@ -123,8 +151,8 @@ test("a blank source, project, question, query or name is refused and names the 
     ["look", { source: "x", question: "" }, "question"],
     ["search_notes", { query: " " }, "query"],
     ["search_notes", { query: "" }, "query"],
-    ["read_note", { name: " " }, "name"],
-    ["read_note", { name: "" }, "name"],
+    ["read_note", { file_name: " " }, "file_name"],
+    ["read_note", { file_name: "" }, "file_name"],
   ];
   for (const [tool, args, arg] of rows) {
     const r = await h.call(tool, args);
@@ -149,7 +177,7 @@ test("a result is structuredContent and the same JSON as one text block", async 
   const h = await harness();
   const r = await h.call("look", VALID.look);
   assert.equal(r.refused, false);
-  assert.deepEqual(r.result.structuredContent, { description: "d", model: "m" });
+  assert.deepEqual(r.result.structuredContent, { description: "d", model: "m", attempts: [] });
   assert.equal(r.result.content.length, 1);
   assert.equal(r.result.content[0].type, "text");
   assert.deepEqual(JSON.parse(r.result.content[0].text), r.result.structuredContent);

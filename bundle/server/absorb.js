@@ -9,8 +9,8 @@ import { ask, linkItem, readPrompt, readSource, requireKey, withUpload } from ".
 import { detail } from "./mask.js";
 import { localDate } from "./util.js";
 
-// Reads a kept note. `model` is left out when the note's header names none.
-async function kept(folder, name, fail) {
+// Reads a saved note. `model` is left out when the note's header names none.
+async function readSaved(folder, name, fail) {
   let text;
   try {
     text = await readFile(join(folder, name), "utf8");
@@ -18,7 +18,7 @@ async function kept(folder, name, fail) {
     throw fail(`the note ${name} in the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
   }
   const model = readHeader(text)?.model;
-  return model === undefined ? { note: name, text } : { note: name, text, model };
+  return model === undefined ? { file_name: name, text } : { file_name: name, text, model };
 }
 
 // Another process can write a note under our name while the models work. That note is returned only when it is a
@@ -33,7 +33,7 @@ async function inPlace(folder, name, link, fail) {
     throw fail(`the note ${name} in the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
   }
   if (!info.isFile()) throw notThis();
-  const note = await kept(folder, name, fail);
+  const note = await readSaved(folder, name, fail);
   if (readHeader(note.text)?.link !== link) throw notThis();
   return note;
 }
@@ -67,10 +67,10 @@ function checkAgain(again, parsed, orderChoice, source, key) {
   if (again !== true) return;
   const refuse = (why) => new Failure({ step: "source", source, detail: detail(why, key) });
   if (parsed.kind !== "link") throw refuse("again works on a link only");
-  if (orderChoice === "plenty") throw refuse("again goes through the best order: leave out model, or give best");
+  if (orderChoice === "plenty") throw refuse("again goes through the best order: leave out order, or give best");
 }
 
-export async function absorb(config, { source, project, model: orderChoice, again = false }, notify) {
+export async function absorb(config, { source, project, order: orderChoice, again = false }, notify) {
   requireKey(config);
   // The clock is read once, so the file name and the header give the same date also when midnight passes.
   const now = config.now();
@@ -81,7 +81,7 @@ export async function absorb(config, { source, project, model: orderChoice, agai
   const folder = config.notesFolder;
   const name = noteName(parsed, now);
 
-  // The kept note that `again` replaces. Only the models above its model in the best order are asked.
+  // The saved note that `again` replaces. Only the models above its model in the best order are asked.
   let replaced = null;
   if (parsed.kind === "link") {
     let found;
@@ -91,10 +91,10 @@ export async function absorb(config, { source, project, model: orderChoice, agai
       throw fail(`the notes folder ${folder} cannot be read: ${error.code ?? error.message}`);
     }
     if (found !== null && again === true) {
-      const note = await kept(folder, found, fail);
+      const note = await readSaved(folder, found, fail);
       replaced = { name: found, model: note.model, project: readHeader(note.text)?.project };
     } else if (found !== null) {
-      return { ...(await kept(folder, found, fail)), attempts: [] };
+      return { ...(await readSaved(folder, found, fail)), attempts: [] };
     }
   } else if (await taken(join(folder, name), fail, folder)) {
     throw new Failure({ step: "source", source, detail: detail(`the note ${name} is already in the notes folder ${folder}`, config.key) });
@@ -132,7 +132,7 @@ export async function absorb(config, { source, project, model: orderChoice, agai
         if (error instanceof Failure) throw fail(error.detail);
         throw error;
       }
-      if (written.status === "written") return { note: target, text, model: answer.model, attempts: answer.attempts, ...notice };
+      if (written.status === "written") return { file_name: target, text, model: answer.model, attempts: answer.attempts, ...notice };
       // The name was taken during the call. For a link, the note there is about the same video, so it is returned.
       if (parsed.kind === "link") return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: answer.attempts };
       throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
@@ -141,7 +141,7 @@ export async function absorb(config, { source, project, model: orderChoice, agai
     return await withUpload(config, parsed, source, run);
   } catch (error) {
     if (replaced === null || !(error instanceof Failure)) throw error;
-    const text = `${error.detail} The kept note ${replaced.name} stays.`;
+    const text = `${error.detail} The saved note ${replaced.name} stays.`;
     throw error.step === "key" ? new Failure({ step: "key", detail: text }) : new Failure({ step: error.step, source: error.source, detail: text });
   }
 }

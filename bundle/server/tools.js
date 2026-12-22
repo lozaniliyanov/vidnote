@@ -2,54 +2,75 @@
 import { z } from "zod";
 import { Failure, Refusal, failureText } from "./failure.js";
 
-const text = (name) => z.string({ invalid_type_error: `${name} must be a text` }).refine((s) => s.trim() !== "", { message: `${name} must not be blank` });
+const text = (name) => z.string({ invalid_type_error: `${name} must be a string` }).refine((s) => s.trim() !== "", { message: `${name} must not be blank` });
 const seconds = (name) => z.number({ invalid_type_error: `${name} must be a whole number of seconds` }).int(`${name} must be a whole number of seconds`).min(0, `${name} must be 0 or more`);
-const order = z.enum(["best", "plenty"], { errorMap: () => ({ message: "model must be best or plenty" }) });
+const order = z.enum(["best", "plenty"], { errorMap: () => ({ message: "order must be best or plenty" }) });
 
 // zod drops unknown arguments silently by default; strict() refuses them and names them.
 const closed = (shape) => z.object(shape).strict();
 
+const attempts = z
+  .array(
+    closed({
+      model: z.string(),
+      result: z.string().describe("answered, or why the model did not answer"),
+      seconds: z.number().int().min(0),
+    }),
+  )
+  .describe("Each model that this call asked, in order; empty when it asked none");
+
+// The SDK checks each result against `output`, and a result that does not meet it reaches the client as an error.
 const TOOLS = [
   {
     name: "absorb",
     description:
-      "Turn a YouTube link or the absolute path of a video file (.mp4, .mov, .webm) into a kept Markdown note in the notes folder. " +
-      "The video goes to Google's Gemini with your own key. Returns the note's file name, its text, the model that answered and attempts: " +
-      "each model tried, in order, with its result (answered, or why it did not answer) and its seconds. " +
-      "A note of the same link that is already kept is returned with no request and an empty attempts list. " +
-      "again: true writes the note of a link again: it asks only the models above the one that wrote the kept note, in the best order, " +
-      "and replaces the kept note only when a new note is written. " +
-      "When a better model was tried and did not answer, the result also holds notice: one line to tell the user. " +
-      "project: the name of the project the note belongs to.",
+      "Turn a YouTube link or a video file into a Markdown note, saved in the notes folder. Use it when the user wants a video absorbed " +
+      "or a note of it; to only ask what a video shows, use look. The video goes to Google's Gemini with the user's own key. " +
+      "A link that already has a saved note gives that note, with no request. To write the note of a link again, pass again: true: " +
+      "it asks only the models ranked above the one that wrote the saved note, and replaces that note only when a new one is written.",
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     schema: closed({
-      source: text("source").describe("A YouTube link, or the absolute path of a video file"),
+      source: text("source").describe("A YouTube link, or the absolute path of a video file (.mp4, .mov or .webm)"),
       project: text("project").optional().describe("The project the note belongs to, written to its header as given"),
-      model: order.optional().describe("The order of models for this call: best (the best notes) or plenty (the most free calls a day)"),
-      again: z.boolean({ invalid_type_error: "again must be true or false" }).optional().describe("true writes the kept note of a link again; only on the user's word"),
+      order: order.optional().describe("Which models this call asks first: best (the best notes) or plenty (the most free calls a day). Left out, the user's setting decides"),
+      again: z.boolean({ invalid_type_error: "again must be true or false" }).optional().describe("true writes the saved note of a link again; only when the user asks for it, only for a link, and not with order plenty"),
+    }),
+    output: closed({
+      file_name: z.string().describe("The note's file name in the notes folder"),
+      text: z.string().describe("The whole note"),
+      model: z.string().optional().describe("The model that wrote the note; absent when a saved note names none"),
+      attempts,
+      notice: z.string().optional().describe("One line to tell the user: better models did not answer, and how to ask them again"),
     }),
   },
   {
     name: "look",
     description:
-      "Describe a YouTube link or the absolute path of a video file: what is on the screen, with timestamps, and an answer to a question when one is given. " +
-      "The video goes to Google's Gemini with your own key. Nothing is kept: no note is written. Returns the description, the model that answered " +
-      "and attempts, as absorb gives them. " +
-      "from and to are whole seconds and work on a link only.",
+      "Describe what a YouTube link or a video file shows, with timestamps, and answer a question about it. " +
+      "Use it when the user asks about a video and wants no note: it saves nothing. " +
+      "The video goes to Google's Gemini with the user's own key. from and to pick a part of the video; they work on links only.",
+    annotations: { readOnlyHint: true, openWorldHint: true },
     schema: closed({
-      source: text("source").describe("A YouTube link, or the absolute path of a video file"),
+      source: text("source").describe("A YouTube link, or the absolute path of a video file (.mp4, .mov or .webm)"),
       question: text("question").optional().describe("A question to answer from what the video shows"),
       from: seconds("from").optional().describe("The start of the range, in whole seconds; comes with to"),
       to: seconds("to").optional().describe("The end of the range, in whole seconds; comes with from"),
-      model: order.optional().describe("The order of models for this call: best or plenty"),
+      order: order.optional().describe("Which models this call asks first: best (the best answers) or plenty (the most free calls a day). Left out, the user's setting decides"),
+    }),
+    output: closed({
+      description: z.string(),
+      model: z.string().describe("The model that answered"),
+      attempts,
     }),
   },
   {
     name: "search_notes",
     description:
-      "Find the kept notes that hold a fixed text, in any letter case. Returns per note its file name, its title and project, " +
-      "and its first matching line with the line's number, the newest file name first.",
+      "Find the saved notes that contain a text, in any letter case, newest first. " +
+      "Use it to find what earlier videos said about a topic, then open a note with read_note.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
     schema: closed({
-      query: text("query").describe("The fixed text to find"),
+      query: text("query").describe("The text to find, in any letter case; not a pattern"),
       limit: z
         .number({ invalid_type_error: "limit must be a whole number from 1 to 50" })
         .int("limit must be a whole number from 1 to 50")
@@ -58,12 +79,28 @@ const TOOLS = [
         .default(10)
         .describe("The most notes to return, 1 to 50"),
     }),
+    output: closed({
+      notes: z.array(
+        closed({
+          file_name: z.string(),
+          title: z.string().optional(),
+          project: z.string().optional(),
+          line: z.number().int().min(1).describe("The number of the first line that matches"),
+          text: z.string().describe("That line"),
+        }),
+      ),
+    }),
   },
   {
     name: "read_note",
-    description: "Read one kept note by its file name, as search_notes or absorb gave it. Returns its whole text.",
+    description: "Read the whole text of one saved note, by the file name that search_notes or absorb gave.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
     schema: closed({
-      name: text("name").describe("The note's file name, ending .md"),
+      file_name: text("file_name").describe("The note's file name, ending .md"),
+    }),
+    output: closed({
+      file_name: z.string(),
+      text: z.string(),
     }),
   },
 ];
@@ -79,7 +116,8 @@ function failure(tool, error) {
 export function registerTools(server, handlers) {
   for (const tool of TOOLS) {
     const handler = handlers[tool.name];
-    server.registerTool(tool.name, { description: tool.description, inputSchema: tool.schema }, async (args, extra) => {
+    const { description, annotations, schema: inputSchema, output: outputSchema } = tool;
+    server.registerTool(tool.name, { description, annotations, inputSchema, outputSchema }, async (args, extra) => {
       try {
         return success(await handler(args, extra));
       } catch (error) {

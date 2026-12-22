@@ -49,7 +49,7 @@ const handlers = {
   absorb: async (args, extra) => absorb(config, args, progress(extra)),
   look: async (args, extra) => look(config, args, progress(extra)),
   search_notes: async ({ query, limit }) => ({ notes: await searchNotes(notesFolder(), query, limit) }),
-  read_note: async ({ name }) => readNote(notesFolder(), name),
+  read_note: async ({ file_name }) => readNote(notesFolder(), file_name),
 };
 
 const server = new McpServer({ name: NAME, version: VERSION });

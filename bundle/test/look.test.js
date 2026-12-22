@@ -86,7 +86,7 @@ test("look returns description, model and attempts, makes no notes folder, logs 
   });
 });
 
-test("a look that a later model answers returns the record of each attempt, with no text of the provider's answer", async () => {
+test("a look that a later model answers returns the record of each attempt, with no text of the provider's answer; order picks who is asked first", async () => {
   const secret = "the provider says something private";
   await flow(async (ctx) => {
     ctx.gemini.queue("POST", INTERACTIONS, { status: 429, body: { error: { code: "too_many_requests", message: `${secret} per day` } } });
@@ -98,6 +98,10 @@ test("a look that a later model answers returns the record of each attempt, with
     ]);
     assert.equal(r.model, "gemini-b");
     for (const text of [JSON.stringify(r), ...ctx.logs]) assert.ok(!text.includes(secret), text);
+
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b", DESCRIPTION));
+    await look(ctx.config(), { source: LINK, from: 0, to: 5, order: "plenty" }, noop);
+    assert.equal(ctx.sent().at(-1).model, "gemini-b");
   });
 });
 

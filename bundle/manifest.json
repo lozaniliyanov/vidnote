@@ -3,7 +3,7 @@
   "name": "vidnote",
   "display_name": "vidnote",
   "version": "0.1.0",
-  "description": "Turns a YouTube link or a video file into a kept Markdown note with your own Gemini key, describes a video without keeping anything, and finds the kept notes.",
+  "description": "Turns a YouTube link or a video file into a saved Markdown note with your own Gemini key, describes a video without saving anything, and finds the saved notes.",
   "author": { "name": "lozaniliyanov" },
   "server": {
     "type": "node",
@@ -19,10 +19,10 @@
     }
   },
   "tools": [
-    { "name": "absorb", "description": "Turn a YouTube link or a video file into a kept Markdown note. The video goes to Google's Gemini." },
-    { "name": "look", "description": "Describe a YouTube link or a video file, or a time range of a link. Keeps nothing. The video goes to Google's Gemini." },
-    { "name": "search_notes", "description": "Find the kept notes that hold a fixed text." },
-    { "name": "read_note", "description": "Read one kept note by its file name." }
+    { "name": "absorb", "description": "Turn a YouTube link or a video file into a saved Markdown note. The video goes to Google's Gemini." },
+    { "name": "look", "description": "Describe a YouTube link or a video file, or a time range of a link. Saves nothing. The video goes to Google's Gemini." },
+    { "name": "search_notes", "description": "Find the saved notes that contain a text." },
+    { "name": "read_note", "description": "Read one saved note by its file name." }
   ],
   "user_config": {
     "gemini_api_key": {
@@ -35,7 +35,7 @@
     "notes_folder": {
       "type": "directory",
       "title": "Notes folder",
-      "description": "The folder where the notes are kept, one Markdown file per video. It is made when the first note is written.",
+      "description": "The folder where the notes are saved, one Markdown file per video. It is made when the first note is written.",
       "default": "${HOME}/vidnote-notes"
     },
     "plenty_first": {

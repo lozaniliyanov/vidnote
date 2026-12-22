@@ -31,7 +31,7 @@ export function orderFor(state, plentyFirst, orderChoice) {
   return [...state[pick]];
 }
 
-// The models to ask when a note is written again: those above the kept note's model in the best order. When that
+// The models to ask when a note is written again: those above the saved note's model in the best order. When that
 // model is not known or not in the order, its place is unknown, and the whole order is given.
 export function againOrder(state, name) {
   const at = name === undefined ? -1 : state.best.indexOf(name);

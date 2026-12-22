@@ -70,7 +70,7 @@ test("over one failed and one good call, the key's value is in no result and no 
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", `${BODY}\nKey ${KEY}\n`));
     const good = await absorb(ctx.config(), { source: LINK }, noop);
-    for (const text of [f.text, f.detail, JSON.stringify(good.model), good.note, ...ctx.logs]) {
+    for (const text of [f.text, f.detail, JSON.stringify(good.model), good.file_name, ...ctx.logs]) {
       assert.ok(!text.includes(KEY), text);
     }
     assert.ok(ctx.logs.length > 0);
@@ -142,7 +142,7 @@ test("a file's title is its base name without the extension; author, length and 
     ctx.queueUpload();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
     const r = await absorb(ctx.config(), { source: path }, noop);
-    assert.equal(r.note, FILE_NOTE);
+    assert.equal(r.file_name, FILE_NOTE);
     assert.deepEqual(readHeader(r.text), { title: "My clip", file: "My clip.mp4", absorbed: DATE, model: "gemini-a" });
     assert.equal(ctx.youtube.requests.length, 0);
   });
@@ -210,7 +210,7 @@ test("an answer with no video token in any *_tokens_by_modality list fails at st
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", BODY, { list: "cached_tokens_by_modality" }));
     const r = await absorb(ctx.config(), { source: LINK }, noop);
-    assert.equal(r.note, NOTE);
+    assert.equal(r.file_name, NOTE);
   });
 });
 
@@ -240,7 +240,7 @@ test("a file is uploaded in chunks, waited for, sent by its URI, then deleted at
     ctx.queueUpload({ state: "PROCESSING", polls: ["PROCESSING", "ACTIVE"] });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
     const r = await absorb(ctx.config(), { source: path }, noop);
-    assert.equal(r.note, FILE_NOTE);
+    assert.equal(r.file_name, FILE_NOTE);
 
     const [start, ...chunks] = ctx.gemini.requestsFor("POST", UPLOAD);
     assert.equal(start.headers["x-goog-upload-protocol"], "resumable");
@@ -337,7 +337,7 @@ test("a failed delete is one log line and the note stands", async () => {
     ctx.queueUpload({ remove: { status: 500, body: "broken" } });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
     const r = await absorb(ctx.config(), { source: ctx.videoFile() }, noop);
-    assert.equal(r.note, FILE_NOTE);
+    assert.equal(r.file_name, FILE_NOTE);
     assert.ok(existsSync(join(ctx.folder, FILE_NOTE)));
     const lines = ctx.logs.filter((l) => l.includes(FILE_NAME));
     assert.equal(lines.length, 1);
@@ -364,7 +364,7 @@ test("a link whose note is there returns it with no request at all", async () =>
     writeFileSync(join(ctx.folder, `2026-01-02-${ID}.md`), text);
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
     const r = await absorb(ctx.config(), { source: `https://m.youtube.com/watch?v=${ID}` }, noop);
-    assert.deepEqual(r, { note: `2026-01-02-${ID}.md`, text, model: "gemini-z", attempts: [] });
+    assert.deepEqual(r, { file_name: `2026-01-02-${ID}.md`, text, model: "gemini-z", attempts: [] });
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
   });
   await flow(async (ctx) => {
@@ -372,13 +372,13 @@ test("a link whose note is there returns it with no request at all", async () =>
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
     const r = await absorb(ctx.config(), { source: LINK }, noop);
     // The header names no model, so the result has none.
-    assert.deepEqual(r, { note: `2026-01-01-${ID}.md`, text: "no header\n", attempts: [] });
+    assert.deepEqual(r, { file_name: `2026-01-01-${ID}.md`, text: "no header\n", attempts: [] });
   });
   await flow(async (ctx) => {
     mkdirSync(ctx.folder);
     writeFileSync(join(ctx.folder, `2026-01-01-${ID}.md`), "no header\n");
     const r = await absorb(ctx.config(), { source: LINK, again: false }, noop);
-    assert.deepEqual(r, { note: `2026-01-01-${ID}.md`, text: "no header\n", attempts: [] });
+    assert.deepEqual(r, { file_name: `2026-01-01-${ID}.md`, text: "no header\n", attempts: [] });
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
   });
 });
@@ -408,7 +408,7 @@ test("a name taken during the call: a link's call returns the note in place, a f
     ctx.gemini.queue("POST", INTERACTIONS, takeDuring(ctx, NOTE));
     const r = await absorb(ctx.config(), { source: LINK }, noop);
     // The note is another call's, but the attempts are those of this call.
-    assert.deepEqual(r, { note: NOTE, text: inPlace, model: "gemini-q", attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }] });
+    assert.deepEqual(r, { file_name: NOTE, text: inPlace, model: "gemini-q", attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }] });
     assert.deepEqual(listing(ctx.folder), [NOTE]);
   });
   await flow(async (ctx) => {
@@ -480,14 +480,14 @@ test("the result holds the note, the model that answered and each attempt; proje
     ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: secret } } });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
     const r = await absorb(ctx.config(), { source: LINK, project: " my project " }, noop);
-    assert.deepEqual(Object.keys(r).sort(), ["attempts", "model", "note", "notice", "text"]);
+    assert.deepEqual(Object.keys(r).sort(), ["attempts", "file_name", "model", "notice", "text"]);
     // The clock of the test stands still, so each attempt has 0 seconds.
     assert.deepEqual(r.attempts, [
       { model: "gemini-a", result: "busy", seconds: 0 },
       { model: "gemini-b", result: "answered", seconds: 0 },
     ]);
     assert.ok(!JSON.stringify(r).includes(secret));
-    assert.equal(r.note, NOTE);
+    assert.equal(r.file_name, NOTE);
     assert.equal(r.model, "gemini-b");
     assert.equal(r.text, readFileSync(join(ctx.folder, NOTE), "utf8"));
     assert.equal(readHeader(r.text).project, " my project ");
@@ -616,54 +616,54 @@ test("a notes folder setting that is not absolute fails absorb at step write bef
 
 // The plenty order is the reverse of best, so a call that wrongly takes the plenty order shows.
 const THREE = { state: freshState({ best: ["gemini-a", "gemini-b", "gemini-c"], plenty: ["gemini-c", "gemini-b", "gemini-a"] }) };
-const KEPT = `2026-01-02-${ID}.md`;
-const keptText = (model) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\n${model === undefined ? "" : `model: "${model}"\n`}---\n\nOLD BODY\n`;
+const SAVED = `2026-01-02-${ID}.md`;
+const savedText = (model) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\n${model === undefined ? "" : `model: "${model}"\n`}---\n\nOLD BODY\n`;
 const busy = () => ({ status: 503, body: { error: { code: "service_unavailable", message: "x" } } });
-const keep = (ctx, text) => {
+const save = (ctx, text) => {
   mkdirSync(ctx.folder);
-  writeFileSync(join(ctx.folder, KEPT), text);
+  writeFileSync(join(ctx.folder, SAVED), text);
 };
 
-test("again asks only the models above the kept note's model and replaces that note under its own file name", async () => {
+test("again asks only the models above the saved note's model and replaces that note under its own file name", async () => {
   await flow(async (ctx) => {
-    keep(ctx, keptText("gemini-c"));
+    save(ctx, savedText("gemini-c"));
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, busy());
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
     const r = await absorb(ctx.config({ plentyFirst: true }), { source: LINK, project: "p", again: true }, noop);
     assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a", "gemini-b"]);
-    assert.equal(r.note, KEPT);
+    assert.equal(r.file_name, SAVED);
     assert.equal(r.model, "gemini-b");
-    assert.equal(r.text, readFileSync(join(ctx.folder, KEPT), "utf8"));
+    assert.equal(r.text, readFileSync(join(ctx.folder, SAVED), "utf8"));
     assert.deepEqual(readHeader(r.text), {
       title: TITLE, link: LINK, author: "freeCodeCamp.org", published: "2024-07-25", absorbed: DATE, length: "3218 s", model: "gemini-b", project: "p",
     });
     assert.ok(r.text.endsWith(BODY));
-    assert.deepEqual(listing(ctx.folder), [KEPT]);
+    assert.deepEqual(listing(ctx.folder), [SAVED]);
   }, THREE);
 });
 
-test("a note written again keeps the kept note's project when the call gives none, and a project of the call wins", async () => {
-  const keptWith = (project) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-b"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
+test("a note written again keeps the saved note's project when the call gives none, and a project of the call wins", async () => {
+  const savedWith = (project) => `---\ntitle: "Old"\nlink: "${LINK}"\nabsorbed: "2026-01-02"\nmodel: "gemini-b"\n${project === undefined ? "" : `project: "${project}"\n`}---\n\nOLD BODY\n`;
   const rows = [
-    ["a kept project and none in the call", "old", {}, "old"],
+    ["a saved project and none in the call", "old", {}, "old"],
     ["a project in the call", "old", { project: "new" }, "new"],
     ["none on either side", undefined, {}, undefined],
   ];
-  for (const [what, keptProject, args, project] of rows) {
+  for (const [what, savedProject, args, project] of rows) {
     await flow(async (ctx) => {
-      keep(ctx, keptWith(keptProject));
+      save(ctx, savedWith(savedProject));
       ctx.queueLink();
       ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
       const r = await absorb(ctx.config(), { source: LINK, again: true, ...args }, noop);
       assert.equal(readHeader(r.text).project, project, what);
-      assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), r.text, what);
+      assert.equal(readFileSync(join(ctx.folder, SAVED), "utf8"), r.text, what);
     }, THREE);
   }
 });
 
-test("a failed again leaves the notes folder as it was, the kept note byte for byte", async () => {
-  const before = keptText("gemini-c");
+test("a failed again leaves the notes folder as it was, the saved note byte for byte", async () => {
+  const before = savedText("gemini-c");
   const rows = [
     ["every better model failed", (ctx) => {
       ctx.gemini.queue("POST", INTERACTIONS, busy());
@@ -675,59 +675,59 @@ test("a failed again leaves the notes folder as it was, the kept note byte for b
   ];
   for (const [what, queue, step, asked, blocked] of rows) {
     await flow(async (ctx) => {
-      keep(ctx, before);
+      save(ctx, before);
       ctx.queueLink();
       queue(ctx);
-      const unblock = blocked ? blockReplace(ctx.folder, KEPT) : () => {};
+      const unblock = blocked ? blockReplace(ctx.folder, SAVED) : () => {};
       const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop)).finally(unblock);
       assert.equal(f.step, step, what);
       assert.equal(f.source, LINK, what);
       assert.deepEqual(ctx.sent().map((b) => b.model), asked, what);
-      assert.ok(f.detail.endsWith(` The kept note ${KEPT} stays.`), `${what}: ${f.detail}`);
-      assert.deepEqual(listing(ctx.folder), [KEPT], what);
-      assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), before, what);
+      assert.ok(f.detail.endsWith(` The saved note ${SAVED} stays.`), `${what}: ${f.detail}`);
+      assert.deepEqual(listing(ctx.folder), [SAVED], what);
+      assert.equal(readFileSync(join(ctx.folder, SAVED), "utf8"), before, what);
     }, THREE);
   }
 });
 
 test("again on a note by the best model fails at step gemini with no attempt and leaves the folder as it was", async () => {
   await flow(async (ctx) => {
-    const before = keptText("gemini-a");
-    keep(ctx, before);
+    const before = savedText("gemini-a");
+    save(ctx, before);
     ctx.queueLink();
     const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop));
     assert.equal(f.step, "gemini");
     assert.equal(f.source, LINK);
-    assert.equal(f.detail, `gemini-a wrote the kept note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file. The kept note ${KEPT} stays.`);
+    assert.equal(f.detail, `gemini-a wrote the saved note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file. The saved note ${SAVED} stays.`);
     assert.deepEqual(ctx.sent(), []);
-    assert.deepEqual(listing(ctx.folder), [KEPT]);
-    assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), before);
+    assert.deepEqual(listing(ctx.folder), [SAVED]);
+    assert.equal(readFileSync(join(ctx.folder, SAVED), "utf8"), before);
   }, THREE);
 });
 
-test("again asks the whole best order when the kept note's model is unknown or not in that order", async () => {
+test("again asks the whole best order when the saved note's model is unknown or not in that order", async () => {
   const rows = [
     ["a header that cannot be read", "no header\n"],
-    ["a header with no model", keptText(undefined)],
-    ["a model outside the best order", keptText("gemini-z")],
+    ["a header with no model", savedText(undefined)],
+    ["a model outside the best order", savedText("gemini-z")],
   ];
   for (const [what, text] of rows) {
     await flow(async (ctx) => {
-      keep(ctx, text);
+      save(ctx, text);
       ctx.queueLink();
       ctx.gemini.queue("POST", INTERACTIONS, busy());
       ctx.gemini.queue("POST", INTERACTIONS, busy());
       ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-c"));
       const r = await absorb(ctx.config(), { source: LINK, again: true }, noop);
       assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a", "gemini-b", "gemini-c"], what);
-      assert.equal(r.note, KEPT, what);
-      assert.equal(readHeader(readFileSync(join(ctx.folder, KEPT), "utf8")).model, "gemini-c", what);
-      assert.deepEqual(listing(ctx.folder), [KEPT], what);
+      assert.equal(r.file_name, SAVED, what);
+      assert.equal(readHeader(readFileSync(join(ctx.folder, SAVED), "utf8")).model, "gemini-c", what);
+      assert.deepEqual(listing(ctx.folder), [SAVED], what);
     }, THREE);
   }
 });
 
-test("again with no kept note writes a new note under today's name, through the whole best order with plenty_first on", async () => {
+test("again with no saved note writes a new note under today's name, through the whole best order with plenty_first on", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, busy());
@@ -735,7 +735,7 @@ test("again with no kept note writes a new note under today's name, through the 
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-c"));
     const r = await absorb(ctx.config({ plentyFirst: true }), { source: LINK, again: true }, noop);
     assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a", "gemini-b", "gemini-c"]);
-    assert.equal(r.note, NOTE);
+    assert.equal(r.file_name, NOTE);
     assert.equal(r.text, readFileSync(join(ctx.folder, NOTE), "utf8"));
     assert.deepEqual(listing(ctx.folder), [NOTE]);
   }, THREE);
@@ -753,21 +753,21 @@ test("again with a file is refused at step source with no request and no upload"
   });
 });
 
-test("again with model plenty is refused at step source with no request; model best passes", async () => {
+test("again with order plenty is refused at step source with no request; order best passes", async () => {
   await flow(async (ctx) => {
-    keep(ctx, keptText("gemini-b"));
-    const f = await failed(absorb(ctx.config(), { source: LINK, again: true, model: "plenty" }, noop));
+    save(ctx, savedText("gemini-b"));
+    const f = await failed(absorb(ctx.config(), { source: LINK, again: true, order: "plenty" }, noop));
     assert.equal(f.step, "source");
     assert.equal(f.source, LINK);
-    assert.equal(f.detail, "again goes through the best order: leave out model, or give best");
+    assert.equal(f.detail, "again goes through the best order: leave out order, or give best");
     assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
-    assert.equal(readFileSync(join(ctx.folder, KEPT), "utf8"), keptText("gemini-b"));
+    assert.equal(readFileSync(join(ctx.folder, SAVED), "utf8"), savedText("gemini-b"));
 
     ctx.queueLink();
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
-    const r = await absorb(ctx.config({ plentyFirst: true }), { source: LINK, again: true, model: "best" }, noop);
+    const r = await absorb(ctx.config({ plentyFirst: true }), { source: LINK, again: true, order: "best" }, noop);
     assert.deepEqual(ctx.sent().map((b) => b.model), ["gemini-a"]);
-    assert.equal(r.note, KEPT);
+    assert.equal(r.file_name, SAVED);
     assert.equal(readHeader(r.text).absorbed, DATE);
   }, THREE);
 });
@@ -778,14 +778,14 @@ test("notice names the better models that were busy, and only when this call wro
   const rows = [
     ["two busy names above", {}, [busy(), busy(), answer("gemini-c")], LINE],
     ["the first attempt answering", {}, [answer("gemini-a")], null],
-    ["the plenty order with failed names below", { model: "plenty" }, [busy(), busy(), answer("gemini-a")], null],
+    ["the plenty order with failed names below", { order: "plenty" }, [busy(), busy(), answer("gemini-a")], null],
   ];
   for (const [what, args, answers, notice] of rows) {
     await flow(async (ctx) => {
       ctx.queueLink();
       for (const a of answers) ctx.gemini.queue("POST", INTERACTIONS, a);
       const r = await absorb(ctx.config(), { source: LINK, ...args }, noop);
-      assert.equal(r.note, NOTE, what);
+      assert.equal(r.file_name, NOTE, what);
       if (notice === null) assert.equal("notice" in r, false, what);
       else assert.equal(r.notice, notice, what);
     }, THREE);
@@ -795,7 +795,7 @@ test("notice names the better models that were busy, and only when this call wro
     ctx.queueUpload();
     for (const a of [busy(), busy(), answer("gemini-c")]) ctx.gemini.queue("POST", INTERACTIONS, a);
     const r = await absorb(ctx.config(), { source: ctx.videoFile() }, noop);
-    assert.equal(r.note, FILE_NOTE);
+    assert.equal(r.file_name, FILE_NOTE);
     assert.equal("notice" in r, false, "a file");
   }, THREE);
   // Another process wrote the note during the call: no notice.

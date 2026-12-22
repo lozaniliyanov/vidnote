@@ -48,10 +48,10 @@ test("a file that does not match the schema throws and names the file", async ()
     "checked_at a number": { ...good(), checked_at: 5 },
     "checked_at not a time": { ...good(), checked_at: "yesterday" },
     "a verdict time not a time": { ...good(), verdicts: { m: { verdict: "usable", at: "x" } } },
-    "best a text": { ...good(), best: "gemini-3.8-flash" },
+    "best a string": { ...good(), best: "gemini-3.8-flash" },
     "best empty": { ...good(), best: [] },
     "plenty with a number": { ...good(), plenty: [1] },
-    "ranked a text": { ...good(), ranked: "yes" },
+    "ranked a string": { ...good(), ranked: "yes" },
     "missing key": (() => { const s = good(); delete s.ranked; return s; })(),
   };
   for (const [what, body] of Object.entries(rows)) {

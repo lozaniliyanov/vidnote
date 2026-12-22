@@ -32,11 +32,11 @@ const refusal = (promise, fault) =>
     return true;
   });
 
-test("a match in any letter case, with the name, title, project, line and its number", async () => {
+test("a match in any letter case, with the file name, title, project, line and its number", async () => {
   const folder = plant({ "2026-12-20-a.md": note("Cooking", "recipes", "## Summary\n\nHow to boil an EGG\nand an egg again") });
   for (const query of ["egg", "EGG", "Egg", "boil an egg"]) {
     assert.deepEqual(await searchNotes(folder, query, 10), [
-      { name: "2026-12-20-a.md", title: "Cooking", project: "recipes", line: 11, text: "How to boil an EGG" },
+      { file_name: "2026-12-20-a.md", title: "Cooking", project: "recipes", line: 11, text: "How to boil an EGG" },
     ], query);
   }
 });
@@ -48,7 +48,7 @@ test("the header is searched too, and the first matching line counts", async () 
   assert.equal(hit.text, 'title: "Needle title"');
 });
 
-test("the query is fixed text, not a pattern", async () => {
+test("the query is text, not a pattern", async () => {
   const folder = plant({ "n.md": "a.b\naxb\n[x\n(y\n" });
   assert.deepEqual((await searchNotes(folder, "a.b", 10)).map((n) => n.line), [1]);
   assert.deepEqual((await searchNotes(folder, "[x", 10)).map((n) => n.line), [3]);
@@ -62,9 +62,9 @@ test("the order is descending by name and the limit stops the list", async () =>
     "2026-12-19-b.md": "word",
     "2026-12-21-no.md": "nothing here",
   });
-  assert.deepEqual((await searchNotes(folder, "word", 10)).map((n) => n.name), ["2026-12-20-a.md", "2026-12-19-b.md", "2026-12-18-c.md"]);
-  assert.deepEqual((await searchNotes(folder, "word", 2)).map((n) => n.name), ["2026-12-20-a.md", "2026-12-19-b.md"]);
-  assert.deepEqual((await searchNotes(folder, "word", 1)).map((n) => n.name), ["2026-12-20-a.md"]);
+  assert.deepEqual((await searchNotes(folder, "word", 10)).map((n) => n.file_name), ["2026-12-20-a.md", "2026-12-19-b.md", "2026-12-18-c.md"]);
+  assert.deepEqual((await searchNotes(folder, "word", 2)).map((n) => n.file_name), ["2026-12-20-a.md", "2026-12-19-b.md"]);
+  assert.deepEqual((await searchNotes(folder, "word", 1)).map((n) => n.file_name), ["2026-12-20-a.md"]);
 });
 
 test("a file that does not end .md, a sub-folder and a symbolic link are not read", async () => {
@@ -79,7 +79,7 @@ test("a file that does not end .md, a sub-folder and a symbolic link are not rea
     ...(CAN_SYMLINK ? { "link.md": { link: outside } } : {}),
     "real.md": "word",
   });
-  assert.deepEqual((await searchNotes(folder, "word", 10)).map((n) => n.name), ["real.md"]);
+  assert.deepEqual((await searchNotes(folder, "word", 10)).map((n) => n.file_name), ["real.md"]);
   const nested = plant({ "inner": "dir" });
   writeFileSync(join(nested, "inner", "deep.md"), "word");
   assert.deepEqual(await searchNotes(nested, "word", 10), []);
@@ -88,7 +88,7 @@ test("a file that does not end .md, a sub-folder and a symbolic link are not rea
 test("a note with no header, or a header without a project, has no title or project", async () => {
   const folder = plant({ "a.md": "plain word", "b.md": note("Only title", undefined, "word") });
   const [b, a] = await searchNotes(folder, "word", 10);
-  assert.deepEqual(a, { name: "a.md", line: 1, text: "plain word" });
+  assert.deepEqual(a, { file_name: "a.md", line: 1, text: "plain word" });
   assert.equal(Object.hasOwn(a, "title") || Object.hasOwn(a, "project"), false);
   assert.equal(b.title, "Only title");
   assert.equal(Object.hasOwn(b, "project"), false);
@@ -119,8 +119,8 @@ test("a missing notes folder gives an empty list, a folder that is a file is ref
 test("a good name gives its text", async () => {
   const text = "---\ntitle: \"t\"\n---\n\nbody \u00e9\n";
   const folder = plant({ "2026-12-20-a.md": text, "b.md": "other" });
-  assert.deepEqual(await readNote(folder, "2026-12-20-a.md"), { name: "2026-12-20-a.md", text });
-  assert.deepEqual(await readNote(folder, "b.md"), { name: "b.md", text: "other" });
+  assert.deepEqual(await readNote(folder, "2026-12-20-a.md"), { file_name: "2026-12-20-a.md", text });
+  assert.deepEqual(await readNote(folder, "b.md"), { file_name: "b.md", text: "other" });
 });
 
 test("each refused name is refused and the fault is named", async () => {
@@ -152,7 +152,7 @@ test("each refused name is refused and the fault is named", async () => {
 });
 
 test("the refusal of a name that is not a note names the name", async () => {
-  await assert.rejects(readNote(plant({}), "../secret.txt"), (e) => e instanceof Refusal && e.fault.includes("../secret.txt"));
+  await assert.rejects(readNote(plant({}), "../secret.txt"), (e) => e instanceof Refusal && e.fault.startsWith('the file_name "../secret.txt" is refused: '));
 });
 
 test("a note that cannot be read is refused by name and code, not raised as a raw error", { skip: NO_POSIX_MODES }, async () => {

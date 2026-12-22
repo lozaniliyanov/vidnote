@@ -21,7 +21,7 @@ const KEY_SETTING = "gemini_api_key";
 const codeOf = (error) => (typeof error.code === "string" ? error.code : typeof error.code === "number" ? String(error.code) : "");
 const stringOf = (v) => (typeof v === "string" ? v : "");
 
-// Google sends an error as an object `{"error": {...}}` or as a list `[{"error": {...}}]`, and its code as a text or a
+// Google sends an error as an object `{"error": {...}}` or as a list `[{"error": {...}}]`, and its code as a string or a
 // number. A body in neither form gives its text as the message.
 export function readError(text) {
   let root = parseJson(text);
@@ -187,7 +187,7 @@ async function keyCheck(config, model, status, statusText, text, limitMs, made, 
       return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: end } };
     }
     if (probe.status === 401 || probe.status === 403 || (probe.status === 400 && readError(probe.text).apiKeyInvalid)) {
-      const end = detail(`Google refused the key: change the setting ${KEY_SETTING} in the add-on's settings (${line(statusText, text)})`, config.key);
+      const end = detail(`Google refused the key: change the setting ${KEY_SETTING} in the plugin's settings (${line(statusText, text)})`, config.key);
       return { next: false, end: { step: "key", detail: end } };
     }
     checkStatus = String(probe.status);
@@ -339,7 +339,7 @@ function readModelsPage(text) {
     check(typeof m.name === "string", "a model of the list has no name");
     check(/^models\/./.test(m.name), `the name "${m.name}" is not models/<name>`);
     const methods = m.supportedGenerationMethods ?? [];
-    check(Array.isArray(methods) && methods.every((x) => typeof x === "string"), `the supportedGenerationMethods of ${m.name} are not a list of text`);
+    check(Array.isArray(methods) && methods.every((x) => typeof x === "string"), `the supportedGenerationMethods of ${m.name} are not a list of strings`);
     return { name: m.name.slice("models/".length), methods: [...methods] };
   });
   const next = typeof root.nextPageToken === "string" && root.nextPageToken !== "" ? root.nextPageToken : null;

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { ID, INTERACTIONS, KEY, LINK, OEMBED, WATCH, answer, flow, freshState } from "./flow.js";
 
 const bundle = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -67,12 +68,14 @@ function launch(settings, extraEnv) {
     send({ method: "notifications/initialized" });
   };
   let id = 1;
-  const call = async (name, args, meta) => {
+  const ask = async (method, params) => {
     id += 1;
-    send({ id, method: "tools/call", params: { name, arguments: args, _meta: meta } });
+    send({ id, method, params });
     return (await answerTo(id)).result;
   };
-  return { child, open, call, end, lines, stderr: () => err, rest: () => out };
+  const call = (name, args, meta) => ask("tools/call", { name, arguments: args, _meta: meta });
+  const listTools = async () => (await ask("tools/list", {})).tools;
+  return { child, open, call, listTools, end, lines, stderr: () => err, rest: () => out };
 }
 
 // A temporary home folder, so that no test reads the state or the notes of the person who runs it.
@@ -95,7 +98,7 @@ test("the server, started as the manifest says, absorbs a link with progress and
       const called = await server.call("absorb", { source: LINK }, { progressToken: "p1" });
       assert.equal(called.isError, undefined, JSON.stringify(called));
       // The date comes from the server's own clock, so only its form is known.
-      assert.match(called.structuredContent.note, new RegExp(`^\\d{4}-\\d\\d-\\d\\d-${ID}\\.md$`));
+      assert.match(called.structuredContent.file_name, new RegExp(`^\\d{4}-\\d\\d-\\d\\d-${ID}\\.md$`));
       assert.equal(called.structuredContent.model, "gemini-b");
       const { attempts } = called.structuredContent;
       assert.ok(Array.isArray(attempts), JSON.stringify(called.structuredContent));
@@ -121,6 +124,51 @@ test("the server, started as the manifest says, absorbs a link with progress and
   }, { state: freshState({ checked_at: new Date().toISOString() }) });
 });
 
+test("each tool's result meets the output schema that the tool declares", async () => {
+  await flow(async (ctx) => {
+    mkdirSync(ctx.folder);
+    writeFileSync(join(ctx.folder, "2026-01-01-abcdefghijk.md"), "a needle and no header\n");
+    writeFileSync(join(ctx.folder, "2026-01-02-b.md"), '---\ntitle: "T"\nproject: "p"\n---\n\na needle\n');
+    ctx.queueLink();
+    ctx.gemini.queue("POST", INTERACTIONS, { status: 503, body: { error: { code: "service_unavailable", message: "busy" } } });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
+    ctx.queueUpload({ chunks: 1 });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "A screen."));
+    // The fields that each row must hold show that the row covers its case.
+    const rows = [
+      ["absorb with a notice", "absorb", { source: LINK }, ["attempts", "file_name", "model", "notice", "text"]],
+      ["absorb of a file, with no notice", "absorb", { source: ctx.videoFile() }, ["attempts", "file_name", "model", "text"]],
+      ["absorb of a saved note that names no model", "absorb", { source: "https://youtu.be/abcdefghijk" }, ["attempts", "file_name", "text"]],
+      ["look", "look", { source: LINK, from: 0, to: 5 }, ["attempts", "description", "model"]],
+      ["search_notes", "search_notes", { query: "needle" }, ["notes"]],
+      ["read_note", "read_note", { file_name: "2026-01-02-b.md" }, ["file_name", "text"]],
+    ];
+    const server = launch(
+      { gemini_api_key: KEY, notes_folder: ctx.folder, plenty_first: "false" },
+      { HOME: ctx.home, USERPROFILE: ctx.home, VIDNOTE_GEMINI_BASE_URL: ctx.gemini.baseUrl, VIDNOTE_YOUTUBE_BASE_URL: ctx.youtube.baseUrl },
+    );
+    try {
+      await server.open();
+      const tools = await server.listTools();
+      for (const [what, tool, args, fields] of rows) {
+        const { outputSchema } = tools.find((t) => t.name === tool);
+        assert.ok(outputSchema, `${tool} declares an output schema`);
+        const { isError, structuredContent, content } = await server.call(tool, args);
+        assert.equal(isError, undefined, `${what}: ${content[0].text}`);
+        const checked = new AjvJsonSchemaValidator().getValidator(outputSchema)(structuredContent);
+        assert.ok(checked.valid, `${what}: ${checked.errorMessage}`);
+        assert.deepEqual(Object.keys(structuredContent).sort(), fields, what);
+        if (tool === "search_notes") {
+          assert.deepEqual(structuredContent.notes.map((n) => Object.keys(n).sort()), [["file_name", "line", "project", "text", "title"], ["file_name", "line", "text"]]);
+        }
+      }
+    } finally {
+      await server.end();
+    }
+  }, { state: freshState({ checked_at: new Date().toISOString() }) });
+});
+
 test("the process searches and reads the notes folder of the setting", async () => {
   const folder = join(home, "notes");
   mkdirSync(folder);
@@ -130,8 +178,8 @@ test("the process searches and reads the notes folder of the setting", async () 
   try {
     await server.open();
     const found = await server.call("search_notes", { query: "needle" });
-    assert.deepEqual(found.structuredContent, { notes: [{ name: "2026-12-20-a.md", title: "T", line: 5, text: "the Needle line" }] });
-    const read = await server.call("read_note", { name: "2026-12-20-a.md" });
+    assert.deepEqual(found.structuredContent, { notes: [{ file_name: "2026-12-20-a.md", title: "T", line: 5, text: "the Needle line" }] });
+    const read = await server.call("read_note", { file_name: "2026-12-20-a.md" });
     assert.equal(read.structuredContent.text, text);
   } finally {
     await server.end();
@@ -142,7 +190,7 @@ test("with a notes folder that is not absolute the process starts, and search_no
   const server = launch({ gemini_api_key: "", notes_folder: "relative/notes", plenty_first: "false" }, HOME_ENV);
   try {
     await server.open();
-    for (const [name, args] of [["search_notes", { query: "x" }], ["read_note", { name: "a.md" }]]) {
+    for (const [name, args] of [["search_notes", { query: "x" }], ["read_note", { file_name: "a.md" }]]) {
       const refused = await server.call(name, args);
       assert.equal(refused.isError, true, name);
       assert.match(refused.content[0].text, new RegExp(`^${name} refused: .*notes_folder`), name);

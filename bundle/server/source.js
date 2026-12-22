@@ -52,11 +52,11 @@ function fileFault(path) {
 export function parseSource(text) {
   if (isLink(text)) {
     const result = linkFault(text);
-    if (typeof result === "string") throw refuse(text, `${text} is not a link this add-on takes: ${result}`);
+    if (typeof result === "string") throw refuse(text, `${text} is not a YouTube link that vidnote takes: ${result}`);
     return { kind: "link", id: result.id, link: `https://www.youtube.com/watch?v=${result.id}` };
   }
   const fault = fileFault(text);
-  if (fault !== null) throw refuse(text, `${text} is not a video file this add-on takes: ${fault}`);
+  if (fault !== null) throw refuse(text, `${text} is not a video file that vidnote takes: ${fault}`);
   return { kind: "file", path: text, mime: MIME[extname(text).toLowerCase()] };
 }
 
@@ -69,7 +69,7 @@ export function checkFile(file) {
     stat = lstatSync(path);
   } catch (error) {
     const why = error.code === "ENOENT" ? "the file does not exist" : `the file cannot be looked at (${error.code})`;
-    throw refuse(path, `${path} is not a video file this add-on takes: ${why}`);
+    throw refuse(path, `${path} is not a video file that vidnote takes: ${why}`);
   }
   if (stat.isSymbolicLink()) throw refuse(path, `${path} is a symbolic link; give the path of the file itself`);
   if (stat.isDirectory()) throw refuse(path, `${path} is a folder, not a file`);

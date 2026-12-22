@@ -371,8 +371,8 @@ test("replaceNote writes through a temporary file and leaves none, in success an
   assert.deepEqual(await replaceNote(folder, "2026-01-03-y.md", "other\n"), { status: "written", name: "2026-01-03-y.md" });
   assert.deepEqual(readdirSync(folder).sort(), ["2026-01-02-x.md", "2026-01-03-y.md"]);
 
-  // Failure. The kept note stays byte for byte.
-  const kept = plant({ "2026-01-02-x.md": "old\n" });
+  // Failure. The saved note stays byte for byte.
+  const saved = plant({ "2026-01-02-x.md": "old\n" });
   const failure = (folder) => (e) => {
     assert.ok(e instanceof Failure);
     assert.equal(e.step, "write");
@@ -386,12 +386,12 @@ test("replaceNote writes through a temporary file and leaves none, in success an
   writeFileSync(join(full, "n.md", "inside"), "x");
   await assert.rejects(replaceNote(full, "n.md", "new\n"), failure(full));
   assert.deepEqual(readdirSync(full), ["n.md"]);
-  const unblock = blockReplace(kept, "2026-01-02-x.md");
-  await assert.rejects(replaceNote(kept, "2026-01-02-x.md", "new\n"), failure(kept)).finally(unblock);
-  assert.equal(readFileSync(join(kept, "2026-01-02-x.md"), "utf8"), "old\n");
-  assert.deepEqual(readdirSync(kept), ["2026-01-02-x.md"]);
-  for (const name of ["", "a/b.md", ".hidden.md", "a.txt"]) await assert.rejects(replaceNote(kept, name, "x"), /name/, name);
-  assert.deepEqual(readdirSync(kept), ["2026-01-02-x.md"]);
+  const unblock = blockReplace(saved, "2026-01-02-x.md");
+  await assert.rejects(replaceNote(saved, "2026-01-02-x.md", "new\n"), failure(saved)).finally(unblock);
+  assert.equal(readFileSync(join(saved, "2026-01-02-x.md"), "utf8"), "old\n");
+  assert.deepEqual(readdirSync(saved), ["2026-01-02-x.md"]);
+  for (const name of ["", "a/b.md", ".hidden.md", "a.txt"]) await assert.rejects(replaceNote(saved, name, "x"), /name/, name);
+  assert.deepEqual(readdirSync(saved), ["2026-01-02-x.md"]);
 });
 
 test("a name that is not a plain note name throws", async () => {

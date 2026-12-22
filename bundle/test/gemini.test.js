@@ -156,7 +156,7 @@ test("an attempt that ends the call names the failed attempts before it, each wi
     ["the video refused with the key good, after a busy attempt", [busy, refused], { body: { models: [] } }, "gemini",
       "Google cannot open the video: b answered 403 permission_denied, and the key is good. Tried before it: a: busy."],
     ["a refused key after a busy attempt", [busy, refused], { status: 403, body: "" }, "key",
-      "Google refused the key: change the setting gemini_api_key in the add-on's settings (b: 403 permission_denied: Your API key lacks permission for this resource). Tried before it: a: busy."],
+      "Google refused the key: change the setting gemini_api_key in the plugin's settings (b: 403 permission_denied: Your API key lacks permission for this resource). Tried before it: a: busy."],
     ["an ending first attempt", [badRequest], null, "gemini", "a: 400 invalid_request: Unknown parameter 'zzz'."],
   ];
   for (const [what, answers, probe, step, detail] of rows) {
@@ -419,9 +419,9 @@ test("when Google gave no time to retry, the failure text says so", () => {
 
 test("Google's message is shown only for a limit, and only with keepProviderText", () => {
   const a = [attempt("a", "limit", { daily: true, reset: MIDNIGHT, text: "limit: 20 requests per day on Free Tier" }), attempt("b", "busy", { text: "high demand" })];
-  const kept = failureText(a, true);
-  assert.match(kept, /a: the daily count is spent \(Google: limit: 20 requests per day on Free Tier\)/);
-  assert.doesNotMatch(kept, /high demand/);
+  const shown = failureText(a, true);
+  assert.match(shown, /a: the daily count is spent \(Google: limit: 20 requests per day on Free Tier\)/);
+  assert.doesNotMatch(shown, /high demand/);
   const left = failureText(a, false);
   assert.doesNotMatch(left, /Free Tier/);
   assert.match(left, /a: the daily count is spent;/);

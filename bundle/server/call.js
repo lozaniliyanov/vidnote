@@ -20,7 +20,7 @@ export function requireKey(config) {
   throw new Failure({
     step: "key",
     detail:
-      "the setting gemini_api_key is not set. Make a key at https://aistudio.google.com/apikey, then set it in the add-on's settings: " +
+      "the setting gemini_api_key is not set. Make a key at https://aistudio.google.com/apikey, then set it in the plugin's settings: " +
       "in Claude Code, /plugin, the Installed tab, vidnote, Configure; in the Claude desktop app, Settings, Extensions, vidnote.",
   });
 }
@@ -72,7 +72,7 @@ export async function ask(config, { orderChoice, again = false, upTo, parts, sou
   }
   const order = again ? againOrder(state, upTo) : orderFor(state, config.plentyFirst, orderChoice);
   if (again && order.length === 0) {
-    const why = `${upTo} wrote the kept note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file.`;
+    const why = `${upTo} wrote the saved note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file.`;
     throw new Failure({ step: "gemini", source, detail: detail(why, config.key) });
   }
   const result = await callModels(config, { order, parts, limitMs: config.limits.attemptMs, keepProviderText, onAttempt: notify });

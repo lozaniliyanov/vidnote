@@ -88,7 +88,7 @@ test("each refused link is refused at step source and named", () => {
     ["nothing after the scheme", "https://"],
   ];
   for (const [name, text] of rows) {
-    refused(() => parseSource(text), text, /./);
+    refused(() => parseSource(text), text, text.startsWith("http") ? /is not a YouTube link that vidnote takes: ./ : /is not a video file that vidnote takes: ./);
   }
 });
 
@@ -128,7 +128,7 @@ test("each refused file is refused at step source and the fault is named", () =>
   const rows = [
     ["a relative path", "videos/a.mp4", /absolute/],
     ["a bare name", "a.mp4", /absolute/],
-    ["a missing file", join(dir, "missing.mp4"), /does not exist/],
+    ["a missing file", join(dir, "missing.mp4"), /is not a video file that vidnote takes: .*does not exist/],
     ["a folder", join(dir, "folder.mp4"), /folder/],
     ...(CAN_SYMLINK ? [["a symbolic link to a video", join(dir, "link.mp4"), /symbolic link/]] : []),
     ["another extension", join(dir, "other.mkv"), /extension/],
@@ -140,7 +140,7 @@ test("each refused file is refused at step source and the fault is named", () =>
     refused(() => checkFile(parseSource(path)), path, fault);
   }
   // parseSource alone finds the faults that need no disk.
-  refused(() => parseSource("videos/a.mp4"), "videos/a.mp4", /absolute/);
+  refused(() => parseSource("videos/a.mp4"), "videos/a.mp4", /is not a video file that vidnote takes: .*absolute/);
   refused(() => parseSource(join(dir, "other.mkv")), join(dir, "other.mkv"), /extension/);
 });
 

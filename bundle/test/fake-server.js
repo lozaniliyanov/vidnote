@@ -1,6 +1,6 @@
 // A fake HTTP server on 127.0.0.1 that stands in for Gemini and YouTube. A test queues answers per method and path and
 // reads the requests the server got. An answer: { status = 200, headers = {}, body = "", delayMs = 0, drop = false };
-// an object body is sent as JSON, a text or a Buffer as it is, `drop` destroys the connection with no answer. A queued
+// an object body is sent as JSON, a string or a Buffer as it is, `drop` destroys the connection with no answer. A queued
 // function `(request) => answer` is called when its request arrives.
 import { createServer } from "node:http";
 
