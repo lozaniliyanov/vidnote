@@ -94,10 +94,12 @@ test("each tool refuses a wrong type, a value out of its set and a non-whole num
     ["look", { source: "x", from: 1.5 }, "from"],
     ["look", { source: "x", to: "9" }, "to"],
     ["look", { source: "x", from: -1 }, "from"],
+    ["look", { source: "x", from: "1", to: 5 }, "from"],
     ["search_notes", { query: 5 }, "query"],
     ["search_notes", { query: "x", limit: 0 }, "limit"],
     ["search_notes", { query: "x", limit: 51 }, "limit"],
     ["search_notes", { query: "x", limit: 2.5 }, "limit"],
+    ["search_notes", { query: "x", limit: "5" }, "limit"],
     ["read_note", { name: 5 }, "name"],
     ["absorb", {}, "source"],
     ["read_note", {}, "name"],
@@ -111,7 +113,7 @@ test("each tool refuses a wrong type, a value out of its set and a non-whole num
   await h.close();
 });
 
-test("a blank source, project, question or query is refused and names the argument", async () => {
+test("a blank source, project, question, query or name is refused and names the argument", async () => {
   const h = await harness();
   const rows = [
     ["absorb", { source: "  " }, "source"],
@@ -121,6 +123,8 @@ test("a blank source, project, question or query is refused and names the argume
     ["look", { source: "x", question: "" }, "question"],
     ["search_notes", { query: " " }, "query"],
     ["search_notes", { query: "" }, "query"],
+    ["read_note", { name: " " }, "name"],
+    ["read_note", { name: "" }, "name"],
   ];
   for (const [tool, args, arg] of rows) {
     const r = await h.call(tool, args);
@@ -137,6 +141,7 @@ test("a valid call reaches the handler with its arguments, the limit defaulted t
   await h.call("absorb", { source: "s", project: " p " });
   assert.deepEqual(h.calls[0].args, { query: "x", limit: 10 });
   assert.equal(h.calls[1].args.project, " p ");
+  for (const limit of [1, 50]) assert.equal((await h.call("search_notes", { query: "x", limit })).refused, false, `limit ${limit}`);
   await h.close();
 });
 

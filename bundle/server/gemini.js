@@ -3,8 +3,6 @@
 import { request, RequestTimeout, ConnectionLost } from "./http.js";
 import { detail, mask } from "./mask.js";
 
-export const KINDS = Object.freeze(["limit", "busy", "gone", "not_free", "timeout", "item", "recitation"]);
-
 const INTERACTIONS = "/v1beta/interactions";
 const MODELS = "/v1beta/models";
 // The largest page size: one page holds all names today.
@@ -78,7 +76,7 @@ function readAnswer(text) {
     }
   }
   check(out.trim() !== "", "no text");
-  check(typeof root.model === "string", "the answer's model is missing or not a string");
+  check(typeof root.model === "string" && root.model.trim() !== "", "the answer's model is missing or blank");
   check(isObject(root.usage), "the answer has no usage object");
   for (const field of ["total_input_tokens", "total_output_tokens", "total_thought_tokens"]) tokens(root.usage, field);
   return { text: out, model: root.model, usage: root.usage };
@@ -118,14 +116,6 @@ function retryAfter(headers, now) {
 export function localTime(date) {
   const p = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}`;
-}
-
-function checkConfig(config) {
-  check(isObject(config), "config must be an object");
-  check(typeof config.key === "string" && config.key !== "", "config.key must be a non-empty text");
-  check(typeof config.geminiBaseUrl === "string", "config.geminiBaseUrl must be a text");
-  check(typeof config.now === "function", "config.now must be a function");
-  check(typeof config.log === "function", "config.log must be a function");
 }
 
 const headersOf = (key) => ({ "x-goog-api-key": key, "content-type": "application/json" });
@@ -225,13 +215,6 @@ async function keyCheck(config, model, status, statusText, text, limitMs, made, 
 // `attempts` holds the failed attempts in the order made: `reset` is the time when a spent limit comes back,
 // `retryAfter` the time that a busy model asked for. Google's own text is left out unless `keepProviderText` is true.
 export async function callModels(config, { order, parts, limitMs, keepProviderText, onAttempt }) {
-  checkConfig(config);
-  check(Array.isArray(order) && order.length > 0 && order.every((n) => typeof n === "string" && n !== ""), "order must be a non-empty list of names");
-  check(Array.isArray(parts) && parts.length > 0, "parts must be a non-empty list");
-  check(Number.isInteger(limitMs) && limitMs > 0, "limitMs must be a whole number above 0");
-  check(typeof keepProviderText === "boolean", "keepProviderText must be true or false");
-  check(typeof onAttempt === "function", "onAttempt must be a function");
-
   const attempts = [];
   for (const [index, model] of order.entries()) {
     onAttempt({ model, number: index + 1, total: order.length });
@@ -264,7 +247,6 @@ const REASONS = {
 };
 
 function reason(attempt) {
-  check(KINDS.includes(attempt.kind), `an attempt's kind must be one of ${KINDS.join(", ")}, got "${attempt.kind}"`);
   return REASONS[attempt.kind](attempt);
 }
 
@@ -288,8 +270,6 @@ const NOTICE_KINDS = ["busy", "limit", "timeout"];
 // One line that tells the user which better models failed and may answer later. Null when there is none. "Better" means
 // higher in the best order, also when the call went through the other order.
 export function noticeText(result, best) {
-  check(result.ok === true, "a notice needs a call that answered");
-  check(Array.isArray(best), "best must be a list of names");
   const answered = best.indexOf(result.asked);
   if (answered < 0) return null;
   const above = result.attempts.filter((a) => {
@@ -304,8 +284,6 @@ export function noticeText(result, best) {
 // Each model with its reason, then the earliest time to try again. Google's own message is added only for a spent
 // limit, because it gives the limit's size. The text is not cut to a length: a cut would lose the time at its end.
 export function failureText(attempts, keepProviderText) {
-  check(Array.isArray(attempts) && attempts.length > 0, "attempts must be a non-empty list");
-  check(typeof keepProviderText === "boolean", "keepProviderText must be true or false");
   const lines = attempts.map((a) => {
     const words = reason(a);
     const google = a.kind === "limit" && keepProviderText && a.text ? ` (Google: ${a.text})` : "";
@@ -326,9 +304,7 @@ function listFailed(what, key) {
 // Reads every page of the models list. A page token seen twice fails, so that a broken answer cannot page forever.
 // Gives `{ok: true, models: [{name, methods}]}` or `{ok: false, detail}`.
 export async function listModels(config) {
-  checkConfig(config);
-  const limitMs = config.limits?.listPageMs;
-  check(Number.isInteger(limitMs) && limitMs > 0, "config.limits.listPageMs must be a whole number above 0");
+  const limitMs = config.limits.listPageMs;
   const models = [];
   const tokens = new Set();
   let token = null;
@@ -371,7 +347,7 @@ function readModelsPage(text) {
   const models = root.models.map((m) => {
     check(isObject(m), "a model of the list is not an object");
     check(typeof m.name === "string", "a model of the list has no name");
-    check(m.name.startsWith("models/"), `the name ${m.name} has no prefix models/`);
+    check(/^models\/./.test(m.name), `the name "${m.name}" is not models/<name>`);
     const methods = m.supportedGenerationMethods ?? [];
     check(Array.isArray(methods) && methods.every((x) => typeof x === "string"), `the supportedGenerationMethods of ${m.name} are not a list of text`);
     return { name: m.name.slice("models/".length), methods: [...methods] };

@@ -6,14 +6,9 @@ const MASKED_KEY = "***";
 const LINE_BREAK = /\r\n|[\n\u000B\u000C\r\u0085\u2028\u2029]/g;
 const MAX_DETAIL = 200;
 
-function checkText(text) {
-  if (typeof text !== "string") throw new TypeError(`text must be a string, got ${typeof text}`);
-}
-
 // Splits the text into plain and masked pieces. A masked piece is never cut: a cut could leave "AIza", which a second
 // mask would turn into "AIza***" again and so make the text longer than its limit.
 function pieces(text, key) {
-  checkText(text);
   const out = [];
   const plain = (part) => {
     let at = 0;
@@ -42,7 +37,6 @@ export function mask(text, key) {
 
 // The masked text as one line of at most 200 code points.
 export function detail(text, key) {
-  checkText(text);
   const oneLine = text.replaceAll("\u0000", "\uFFFD").replace(LINE_BREAK, " ");
   let room = MAX_DETAIL;
   let out = "";

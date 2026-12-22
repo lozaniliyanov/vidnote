@@ -15,7 +15,7 @@ export function readLength(page) {
   const m = DURATION.exec(page);
   if (m === null || (m[1] === undefined && m[2] === undefined && m[3] === undefined)) return null;
   const seconds = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
-  return seconds > 0 ? seconds : null;
+  return seconds > 0 && Number.isSafeInteger(seconds) ? seconds : null;
 }
 
 // The date as the page writes it, with no change of time zone, or null.

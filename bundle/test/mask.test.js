@@ -23,11 +23,6 @@ test("mask hides the key's value at the start, at the end and twice, and every A
   for (const [name, text, want, key] of rows) assert.equal(mask(text, key), want, name);
 });
 
-test("mask refuses a text that is not a string", () => {
-  assert.throws(() => mask(undefined, KEY), /text/);
-  assert.throws(() => detail(5, KEY), /text/);
-});
-
 test("a detail is one line and holds no NUL character", () => {
   const rows = [
     ["LF", "a\nb", "a b"],

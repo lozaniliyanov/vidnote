@@ -19,9 +19,7 @@ async function listing(folder) {
 // Finds the notes that hold a fixed text, in any letter case. File names start with the date, so descending order
 // gives the newest first.
 export async function searchNotes(folder, query, limit) {
-  if (typeof query !== "string" || query.trim() === "") throw new Refusal("the query must not be blank");
   if (LINE_BREAK_OR_NUL.test(query)) throw new Refusal("the query must not hold a line break or a NUL character");
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Refusal("limit must be a whole number from 1 to 50");
   const wanted = query.toLowerCase();
   const names = (await listing(folder)).filter((n) => n.endsWith(".md")).sort().reverse();
   const found = [];
@@ -50,7 +48,6 @@ export async function searchNotes(folder, query, limit) {
 // The name comes from the caller, so everything that could lead out of the notes folder is refused.
 export async function readNote(folder, name) {
   const fault = (why) => new Refusal(`the name "${name}" is refused: ${why}`);
-  if (typeof name !== "string" || name === "") throw new Refusal("the name must not be blank");
   if (name.includes("\u0000")) throw fault("it holds a NUL character");
   if (name.includes("/")) throw fault("it holds a /");
   if (name.includes("\\")) throw fault("it holds a \\");

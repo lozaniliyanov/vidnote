@@ -26,7 +26,7 @@ export function requireKey(config) {
 
 export function readSource(source) {
   const parsed = parseSource(source);
-  return parsed.kind === "file" ? checkFile(parsed.path) : parsed;
+  return parsed.kind === "file" ? checkFile(parsed) : parsed;
 }
 
 // The video item of a link. A range replaces the sampling by length.
@@ -50,7 +50,7 @@ export async function withUpload(config, parsed, source, use) {
 // Google splits its token counts over several lists of `usage` (input, cached and so on), and a video entry in any of
 // them shows that the model saw the video.
 function countsVideo(usage) {
-  return Object.entries(usage ?? {}).some(
+  return Object.entries(usage).some(
     ([key, list]) =>
       key.endsWith("_tokens_by_modality") &&
       Array.isArray(list) &&
@@ -62,7 +62,6 @@ function countsVideo(usage) {
 // Gives `{text, model, attempts, notice}`; `notice` is null when there is nothing to tell the user. An answer that
 // counts no video token is refused: a model that could not open the video can still answer, with an invented text.
 export async function ask(config, { orderChoice, again = false, upTo, parts, source, keepProviderText, notify }) {
-  if (typeof again !== "boolean") throw new Error(`again must be true or false, got ${again}`);
   let state;
   try {
     state = await ensureChecked(config);

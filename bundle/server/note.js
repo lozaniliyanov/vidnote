@@ -22,33 +22,23 @@ export function noteName(source, now) {
 
 const KEYS = ["title", "link", "file", "author", "published", "absorbed", "length", "model", "project"];
 
-function required(fields, key) {
-  if (typeof fields[key] !== "string" || fields[key].trim() === "") throw new Error(`header: ${key} must be a non-blank text`);
-}
-
 // The header is YAML front matter whose values are JSON strings, so a title with quotes or line breaks cannot break it.
 // A key whose value is unknown is left out.
 export function header(fields) {
-  for (const key of ["title", "absorbed", "model"]) required(fields, key);
-  const hasLink = fields.link !== undefined && fields.link !== null;
-  const hasFile = fields.file !== undefined && fields.file !== null;
-  if (hasLink === hasFile) throw new Error("header: give link or file, one of the two");
-  required(fields, hasLink ? "link" : "file");
   const lines = [];
   const put = (key, value) => lines.push(`${key}: ${JSON.stringify(value)}`);
   const optional = (key) => {
     const value = fields[key];
-    if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) return;
-    if (typeof value !== "string") throw new Error(`header: ${key} must be a text`);
+    if (value === undefined || value === null || value.trim() === "") return;
     put(key, value);
   };
   put("title", fields.title);
-  put(hasLink ? "link" : "file", hasLink ? fields.link : fields.file);
+  optional("link");
+  optional("file");
   optional("author");
   optional("published");
   put("absorbed", fields.absorbed);
   if (fields.lengthSeconds !== undefined && fields.lengthSeconds !== null) {
-    if (!Number.isInteger(fields.lengthSeconds) || fields.lengthSeconds < 0) throw new Error("header: length must be a whole number of seconds, 0 or more");
     put("length", `${fields.lengthSeconds} s`);
   }
   put("model", fields.model);

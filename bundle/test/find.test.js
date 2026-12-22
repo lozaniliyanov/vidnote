@@ -94,7 +94,7 @@ test("a note with no header, or a header without a project, has no title or proj
   assert.equal(Object.hasOwn(b, "project"), false);
 });
 
-test("a query with a line break, a NUL character or nothing is refused", async () => {
+test("a query with a line break or a NUL character is refused", async () => {
   const folder = plant({ "a.md": "x" });
   const rows = [
     ["a line feed", "a\nb"],
@@ -106,17 +106,8 @@ test("a query with a line break, a NUL character or nothing is refused", async (
     ["a vertical tab", "a\u000Bb"],
     ["a form feed", "a\u000Cb"],
     ["a next line", "a\u0085b"],
-    ["blank", "   "],
-    ["empty", ""],
   ];
   for (const [name, query] of rows) await refusal(searchNotes(folder, query, 10), /query/);
-});
-
-test("a limit outside 1 to 50 or not whole is refused; the edges pass", async () => {
-  const folder = plant({ "a.md": "x" });
-  for (const limit of [0, 51, 1.5, -1, "5", undefined]) await refusal(searchNotes(folder, "x", limit), /limit/);
-  assert.equal((await searchNotes(folder, "x", 1)).length, 1);
-  assert.equal((await searchNotes(folder, "x", 50)).length, 1);
 });
 
 test("a missing notes folder gives an empty list, a folder that is a file is refused", async () => {

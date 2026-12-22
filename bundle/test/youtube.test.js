@@ -14,6 +14,7 @@ test("the length is the duration's hours, minutes and seconds in whole seconds; 
     [tag("duration", "PT10M"), 600],
     [tag("duration", "PT2H"), 7200],
     [tag("duration", "PT0S"), null],
+    [tag("duration", `PT${"9".repeat(400)}S`), null],
     [tag("duration", "PT"), null],
     [tag("duration", "PT1.5S"), null],
     [tag("duration", "P1DT1S"), null],

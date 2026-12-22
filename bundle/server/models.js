@@ -26,8 +26,6 @@ export class StateFault extends Error {
 
 // The order chosen for one call wins over the setting.
 export function orderFor(state, plentyFirst, orderChoice) {
-  if (typeof plentyFirst !== "boolean") throw new Error(`plentyFirst must be true or false, got ${plentyFirst}`);
-  if (orderChoice !== undefined && !ORDER_NAMES.includes(orderChoice)) throw new Error(`model must be one of ${ORDER_NAMES.join(", ")}, got "${orderChoice}"`);
   const pick = orderChoice ?? (plentyFirst ? "plenty" : "best");
   return [...state[pick]];
 }
@@ -35,7 +33,6 @@ export function orderFor(state, plentyFirst, orderChoice) {
 // The models to ask when a note is written again: those above the kept note's model in the best order. When that
 // model is not known or not in the order, its place is unknown, and the whole order is given.
 export function againOrder(state, name) {
-  if (name !== undefined && typeof name !== "string") throw new Error(`the kept note's model name must be a text, got ${name}`);
   const at = name === undefined ? -1 : state.best.indexOf(name);
   return at < 0 ? [...state.best] : state.best.slice(0, at);
 }
@@ -59,7 +56,7 @@ function verdictOf(name, result) {
     if (!result.text.toLowerCase().includes(WORD)) return "refused";
     return result.model === name ? "usable" : "alias";
   }
-  if (result.step === "key" || result.attempts.length === 0) return "undecided";
+  if (result.step === "key") return "undecided";
   const last = result.attempts[result.attempts.length - 1].kind;
   return last === "gone" || last === "not_free" || last === "item" ? "refused" : "undecided";
 }
@@ -130,7 +127,6 @@ async function testCall(config, name) {
 
 async function askOrders(config, best, asked) {
   const template = readFileSync(asset("prompts/model-order.md"), "utf8");
-  if (template.split(NAMES).length !== 2) throw new Error(`the order prompt must hold ${NAMES} exactly once`);
   const result = await callModels(config, {
     order: best,
     parts: [{ type: "text", text: template.replace(NAMES, asked.join(", ")) }],

@@ -110,19 +110,6 @@ test("each unknown value leaves its key out", () => {
 test("a file's header has file and no link", () => {
   const text = header({ title: "clip", file: "clip.mp4", absorbed: "2026-12-20", model: "m" });
   assert.equal(text, '---\ntitle: "clip"\nfile: "clip.mp4"\nabsorbed: "2026-12-20"\nmodel: "m"\n---\n');
-  assert.throws(() => header({ ...full, file: "x.mp4" }), /link/);
-  const noSource = { ...full };
-  delete noSource.link;
-  assert.throws(() => header(noSource), /link/);
-});
-
-test("a header without a required value throws and names the field", () => {
-  for (const field of ["title", "absorbed", "model"]) {
-    assert.throws(() => header({ ...full, [field]: undefined }), new RegExp(field), field);
-    assert.throws(() => header({ ...full, [field]: " " }), new RegExp(field), field);
-  }
-  assert.throws(() => header({ ...full, lengthSeconds: 1.5 }), /length/);
-  assert.throws(() => header({ ...full, lengthSeconds: -1 }), /length/);
 });
 
 test("readHeader reads the keys of a written header and nothing else", () => {

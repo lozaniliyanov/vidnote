@@ -50,7 +50,6 @@ function fileFault(path) {
 
 // Checks the text only and does not read the disk: see checkFile.
 export function parseSource(text) {
-  if (typeof text !== "string") throw new TypeError("source must be a text");
   if (isLink(text)) {
     const result = linkFault(text);
     if (typeof result === "string") throw refuse(text, `${text} is not a link this add-on takes: ${result}`);
@@ -62,10 +61,9 @@ export function parseSource(text) {
 }
 
 // A symbolic link is refused, because the file that it points to would be uploaded without its path being shown.
-// lstat, unlike stat, does not follow the link.
-export function checkFile(path) {
-  const fault = fileFault(path);
-  if (fault !== null) throw refuse(path, `${path} is not a video file this add-on takes: ${fault}`);
+// lstat, unlike stat, does not follow the link. `file` is the result of parseSource.
+export function checkFile(file) {
+  const { path } = file;
   let stat;
   try {
     stat = lstatSync(path);
@@ -81,16 +79,13 @@ export function checkFile(path) {
   } catch {
     throw refuse(path, `${path} cannot be read`);
   }
-  return { kind: "file", path, mime: MIME[extname(path).toLowerCase()] };
+  return file;
 }
-
-const whole = (value) => Number.isInteger(value) && value >= 0;
 
 // Gives null when there is no range, else the two offsets in the form that Gemini takes.
 export function checkRange(kind, from, to, source) {
   if (from === undefined && to === undefined) return null;
   if (from === undefined || to === undefined) throw refuse(source, "from and to come together: give both or neither");
-  if (!whole(from) || !whole(to)) throw refuse(source, "from and to are whole seconds, 0 or more");
   if (!(from < to)) throw refuse(source, `from must be below to, got from ${from} and to ${to}`);
   if (kind !== "link") throw refuse(source, "a range works on a link only");
   return { start_offset: `${from}s`, end_offset: `${to}s` };

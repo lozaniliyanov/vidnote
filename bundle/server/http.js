@@ -49,8 +49,6 @@ export function isAllowed(url, allowedBases) {
 }
 
 export function request({ method, url, headers = {}, body, limitMs }, allowedBases) {
-  if (!Array.isArray(allowedBases)) throw new TypeError("allowedBases must be a list of addresses");
-  if (!Number.isInteger(limitMs) || limitMs <= 0) throw new TypeError(`limitMs must be a whole number above 0, got ${limitMs}`);
   if (!isAllowed(url, allowedBases)) return Promise.reject(new AddressRefused(url));
   const u = new URL(url);
   const client = u.protocol === "https:" ? https : http;

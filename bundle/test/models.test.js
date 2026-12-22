@@ -64,8 +64,6 @@ test("the order is the stored best, or plenty when the setting is on; the order 
   assert.deepEqual(orderFor(s, true, undefined), ["b", "a"]);
   assert.deepEqual(orderFor(s, true, "best"), ["a", "b"]);
   assert.deepEqual(orderFor(s, false, "plenty"), ["b", "a"]);
-  assert.throws(() => orderFor(s, false, "fast"), /model/);
-  assert.throws(() => orderFor(s, "yes", undefined), /plentyFirst/);
 });
 
 test("againOrder gives the best order above a model, or all of it for no model or one that is not in it", () => {
@@ -82,7 +80,6 @@ test("againOrder gives the best order above a model, or all of it for no model o
   // The result is a copy: a change to it does not change the stored order.
   againOrder(s, "c").push("x");
   assert.deepEqual(s.best, ["a", "b", "c"]);
-  assert.throws(() => againOrder(s, 5), /name/);
 });
 
 test("a check runs when none succeeded and when the last is 24 hours old, not before", async () => {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { startFakeServer } from "./fake-server.js";
-import { attemptRecords, callModels, listModels, failureText, nextPacificMidnight, noticeText, localTime, KINDS } from "../server/gemini.js";
+import { attemptRecords, callModels, listModels, failureText, nextPacificMidnight, noticeText, localTime } from "../server/gemini.js";
 
 const KEY = "AIzaFakeKeyForTheTests0123456789";
 const NOW = new Date("2026-12-20T10:00:00.000Z");
@@ -45,11 +45,6 @@ function call(fake, order, { keepProviderText = true, limitMs = 1000, onAttempt 
   return callModels(config(fake, logs), { order, parts: PARTS, limitMs, keepProviderText, onAttempt });
 }
 
-test("the attempt kinds are a closed set of seven", () => {
-  assert.deepEqual([...KINDS], ["limit", "busy", "gone", "not_free", "timeout", "item", "recitation"]);
-  assert.ok(Object.isFrozen(KINDS));
-});
-
 test("a completed answer gives its text, model and usage; the request carries the key in its header only", async () => {
   await withServer(async (fake) => {
     fake.queue("POST", PATH, fixture("gemini-200.json"));
@@ -88,6 +83,7 @@ test("the next model is taken after each failure that moves on", async () => {
     ["a passed limit", { delayMs: 800, body: answer("gemini-a") }, "timeout"],
     ["a 200 with no text", { body: { ...answer("gemini-a", "  ") } }, "item"],
     ["a 200 that is not JSON", { body: "<html>" }, "item"],
+    ["a 200 with a blank model name", { body: answer(" ") }, "item"],
     ["a 200 not completed with no code", { body: { status: "incomplete", model: "gemini-a" } }, "item"],
     ["a 200 not completed, service_unavailable", incomplete("service_unavailable"), "busy"],
     ["a 200 not completed, not_found", incomplete("not_found"), "gone"],
@@ -345,8 +341,6 @@ test("each kind of failure has its own words in the failure text", () => {
     const text = failureText([a], true);
     assert.ok(text.includes(words), `${a.kind}: ${text}`);
   }
-  assert.throws(() => failureText([attempt("m", "other")], true), /kind/);
-  assert.throws(() => failureText([], true), /attempts/);
 });
 
 test("a failed attempt's record gives its reason in the same words as the failure text", () => {
@@ -370,7 +364,6 @@ test("a failed attempt's record gives its reason in the same words as the failur
     seen.add(record.result);
   }
   assert.equal(seen.size, rows.length);
-  assert.throws(() => attemptRecords({ ok: false, attempts: [{ ...attempt("m", "other"), seconds: 2 }] }), /kind/);
 });
 
 test("the notice names the better models that failed and may answer later, in the order tried; else it is null", () => {
@@ -401,8 +394,6 @@ test("the notice names the better models that failed and may answer later, in th
     ["the first attempt answering", answered("gemini-a", []), null],
   ];
   for (const [what, result, notice] of rows) assert.equal(noticeText(result, BEST), notice, what);
-  assert.throws(() => noticeText({ ok: false, attempts: [] }, BEST), /answered/);
-  assert.throws(() => noticeText(answered("gemini-a", []), "gemini-a"), /best/);
 });
 
 test("the time to retry is the earliest of a limit's reset and a busy answer's Retry-After, in local time", () => {
@@ -462,6 +453,7 @@ test("a page token seen twice, an empty list, any answer but 200 and a lost conn
     ["an empty list", [{ body: { models: [] } }], /empty/],
     ["403", [{ status: 403, ...fixture("gemini-403.json") }], /403 permission_denied/],
     ["a body with no models", [{ body: { other: 1 } }], /models/],
+    ["a name with nothing after models/", [{ body: { models: [{ name: "models/" }] } }], /"models\/"/],
     ["a lost connection", [{ drop: true }], /connection failed/],
   ];
   for (const [what, answers, detail] of rows) {

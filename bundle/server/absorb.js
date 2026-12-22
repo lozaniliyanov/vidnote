@@ -108,7 +108,10 @@ export async function absorb(config, { source, project, model: orderChoice, agai
       const { lengthSeconds, published } = await readWatchPage(config, parsed.id);
       Object.assign(fields, { title, link: parsed.link, author, published, lengthSeconds });
     } else {
-      Object.assign(fields, { title: basename(parsed.path, extname(parsed.path)), file: basename(parsed.path) });
+      const file = basename(parsed.path);
+      // A file named " .mp4" has a blank stem, and a note needs a title.
+      const stem = basename(file, extname(file));
+      Object.assign(fields, { title: stem.trim() === "" ? file : stem, file });
     }
 
     const prompt = readPrompt("absorb.md");

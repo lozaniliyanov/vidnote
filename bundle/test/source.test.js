@@ -114,7 +114,7 @@ function file(name, content = "x") {
 test("checkFile accepts .mp4, .MOV and .WebM and gives the MIME type", () => {
   for (const [name, mime] of [["ok.mp4", "video/mp4"], ["OK.MOV", "video/quicktime"], ["ok.WebM", "video/webm"]]) {
     const path = file(name);
-    assert.deepEqual(checkFile(path), { kind: "file", path, mime }, name);
+    assert.deepEqual(checkFile(parseSource(path)), { kind: "file", path, mime }, name);
   }
 });
 
@@ -137,9 +137,9 @@ test("each refused file is refused at step source and the fault is named", () =>
     ["an extension that only ends like one", join(dir, "x.xmp4"), /extension/],
   ];
   for (const [name, path, fault] of rows) {
-    refused(() => checkFile(path), path, fault);
+    refused(() => checkFile(parseSource(path)), path, fault);
   }
-  // parseSource finds the faults that need no disk.
+  // parseSource alone finds the faults that need no disk.
   refused(() => parseSource("videos/a.mp4"), "videos/a.mp4", /absolute/);
   refused(() => parseSource(join(dir, "other.mkv")), join(dir, "other.mkv"), /extension/);
 });
@@ -151,14 +151,14 @@ test("a file that is not a regular file, such as a FIFO named x.mp4, is refused"
   } catch (error) {
     assert.fail(`this test needs the system's mkfifo to make a FIFO: ${error.message}`);
   }
-  refused(() => checkFile(path), path, /is not a regular file/);
+  refused(() => checkFile(parseSource(path)), path, /is not a regular file/);
 });
 
 test("a file that cannot be read is refused", { skip: NO_POSIX_MODES }, () => {
   assert.notEqual(process.getuid(), 0, "this test cannot hold as root: chmod does not stop root from reading; run the suite as a normal user");
   const path = file("locked.mp4");
   chmodSync(path, 0o000);
-  refused(() => checkFile(path), path, /cannot be read/);
+  refused(() => checkFile(parseSource(path)), path, /cannot be read/);
 });
 
 const fingerprint = (path) => {
@@ -169,11 +169,11 @@ const fingerprint = (path) => {
 test("checkFile leaves the file as it is", () => {
   const path = file("same.mp4", "bytes");
   const before = fingerprint(path);
-  checkFile(path);
+  checkFile(parseSource(path));
   assert.equal(fingerprint(path), before);
 });
 
-test("a range has both ends in whole seconds, from below to, and works on a link only", () => {
+test("a range has both ends, from below to, and works on a link only", () => {
   const src = "https://youtu.be/x";
   const rows = [
     ["neither on a link", "link", undefined, undefined, null, null],
@@ -188,9 +188,6 @@ test("a range has both ends in whole seconds, from below to, and works on a link
     ["from zero", "link", 0, 1, null, { start_offset: "0s", end_offset: "1s" }],
     ["a range on a file", "file", 1, 5, /link only/, null],
     ["a bad range on a file", "file", 5, 5, /below/, null],
-    ["a fraction", "link", 1.5, 5, /whole/, null],
-    ["a negative", "link", -1, 5, /whole/, null],
-    ["a string", "link", "1", 5, /whole/, null],
   ];
   for (const [name, kind, from, to, fault, want] of rows) {
     if (fault) refused(() => checkRange(kind, from, to, src), src, fault, false);

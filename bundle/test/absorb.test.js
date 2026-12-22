@@ -126,6 +126,15 @@ test("a watch page without the tags, and one that answers 404, give a note with 
   }
 });
 
+test("a file named by its extension alone keeps that name as the title", async () => {
+  await flow(async (ctx) => {
+    ctx.queueUpload();
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+    const r = await absorb(ctx.config(), { source: ctx.videoFile(" .mp4") }, noop);
+    assert.equal(readHeader(r.text).title, " .mp4");
+  });
+});
+
 test("a file's title is its base name without the extension; author, length and date are unknown", async () => {
   await flow(async (ctx) => {
     const path = ctx.videoFile();

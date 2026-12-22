@@ -79,7 +79,6 @@ function failure(tool, error) {
 export function registerTools(server, handlers) {
   for (const tool of TOOLS) {
     const handler = handlers[tool.name];
-    if (typeof handler !== "function") throw new Error(`no handler for the tool ${tool.name}`);
     server.registerTool(tool.name, { description: tool.description, inputSchema: tool.schema }, async (args, extra) => {
       try {
         return success(await handler(args, extra));
