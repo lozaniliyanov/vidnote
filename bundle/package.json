@@ -1,12 +1,14 @@
 {
   "name": "vidnote",
-  "version": "0.1.0",
   "private": true,
+  "description": "The MCP server of the vidnote plugin",
+  "license": "MIT",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
-    "pack": "npx --yes @anthropic-ai/mcpb@2.1.2 pack . ../servers/vidnote.mcpb"
+    "pack": "npx --yes @anthropic-ai/mcpb@2.1.2 pack . ../servers/vidnote.mcpb",
+    "format": "npx --yes prettier@3.10.3 --write server test"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

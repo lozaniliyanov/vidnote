@@ -45,7 +45,7 @@ test("the plugin names the bundle's path, the file is there, and the plugin hold
   const plugin = readJson(".claude-plugin/plugin.json");
   assert.equal(plugin.name, "vidnote");
   assert.equal(plugin.mcpServers, "./servers/vidnote.mcpb");
-  assert.equal("version" in plugin, false);
+  assert.equal(plugin.version, readJson("bundle/manifest.json").version);
   assert.equal(typeof plugin.description, "string");
   assert.equal(plugin.author?.name, "lozaniliyanov");
   assert.ok(existsSync(PACK), "servers/vidnote.mcpb is missing");

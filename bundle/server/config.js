@@ -1,8 +1,9 @@
 // The settings and the limits. No other module reads the environment variables.
+import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-export const NAME = "vidnote";
-export const VERSION = "0.1.0";
+// The manifest is the one place of the name and the version.
+export const { name: NAME, version: VERSION } = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
 
 export const ENV = Object.freeze({
   key: "GEMINI_API_KEY",
@@ -56,7 +57,7 @@ function baseUrl(env, name, fallback) {
 
 function notesFolder(env, homeFolder) {
   const raw = setValue(env, ENV.notesFolder);
-  if (raw === null) return { notesFolder: join(homeFolder, "vidnote-notes"), notesFolderError: null };
+  if (raw === null) return { notesFolder: join(homeFolder, `${NAME}-notes`), notesFolderError: null };
   const value = raw.startsWith("${HOME}") ? homeFolder + raw.slice("${HOME}".length) : raw;
   if (!isAbsolute(value)) {
     return { notesFolder: null, notesFolderError: `the setting notes_folder must be an absolute path, got "${raw}"` };
