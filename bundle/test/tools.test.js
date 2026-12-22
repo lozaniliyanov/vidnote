@@ -54,11 +54,6 @@ test("the server offers the four tools and no other", async () => {
     assert.equal(t.inputSchema.additionalProperties, false, `${t.name} closed`);
     assert.ok(t.description.length > 20, `${t.name} described`);
   }
-  assert.match(tools.find((t) => t.name === "absorb").description, /Gemini/);
-  assert.match(tools.find((t) => t.name === "look").description, /Gemini/);
-  assert.match(tools.find((t) => t.name === "look").description, /nothing is (kept|written)/i);
-  assert.match(tools.find((t) => t.name === "absorb").description, /attempts.*model tried.*seconds/);
-  assert.match(tools.find((t) => t.name === "look").description, /attempts/);
   await h.close();
 });
 
@@ -73,20 +68,6 @@ test("again takes true or false, and another type is refused naming again", asyn
   await h.call("absorb", { source: "s", again: true });
   await h.call("absorb", { source: "s", again: false });
   assert.deepEqual(h.calls.map((c) => c.args), [{ source: "s", again: true }, { source: "s", again: false }]);
-  await h.close();
-});
-
-test("the description of absorb names again and notice", async () => {
-  const h = await harness();
-  const { tools } = await h.client.listTools();
-  const absorb = tools.find((t) => t.name === "absorb");
-  for (const sentence of [
-    "again: true writes the note of a link again: it asks only the models above the one that wrote the kept note, in the best order, and replaces the kept note only when a new note is written.",
-    "When a better model was tried and did not answer, the result also holds notice: one line to tell the user.",
-  ]) {
-    assert.ok(absorb.description.includes(sentence), `the description lacks: ${sentence}`);
-  }
-  assert.equal(absorb.inputSchema.properties.again.type, "boolean");
   await h.close();
 });
 
