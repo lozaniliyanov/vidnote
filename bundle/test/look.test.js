@@ -86,7 +86,12 @@ test("look returns description, model and attempts, makes no notes folder, logs 
       model: "gemini-a",
       attempts: [{ model: "gemini-a", result: "answered", seconds: 0 }],
     });
-    assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: FILE_URI, mime_type: "video/mp4" });
+    assert.deepEqual(ctx.sent()[0].input[1], {
+      type: "video",
+      uri: FILE_URI,
+      mime_type: "video/mp4",
+      resolution: "high",
+    });
     assert.equal(existsSync(ctx.folder), false);
     assert.ok(ctx.logs.length > 0);
     for (const line of ctx.logs) {

@@ -8,8 +8,11 @@ import { deleteUpload, uploadFile, waitActive } from "./files.js";
 import { detail, mask } from "./mask.js";
 import { isObject } from "./util.js";
 
-// A link of this length or more is sampled at 0.25 frames a second, so that a long video costs fewer tokens.
 const LONG_SECONDS = 600;
+
+// A long video is sampled at 0.25 frames a second, so that it costs fewer tokens. A length of null is unknown.
+const sampling = (lengthSeconds) =>
+  lengthSeconds !== null && lengthSeconds >= LONG_SECONDS ? { processing: { type: "static", fps: 0.25 } } : {};
 
 export function readPrompt(name) {
   return readFileSync(new URL(`../prompts/${name}`, import.meta.url), "utf8");
@@ -39,17 +42,18 @@ export function readSource(source) {
 // The video item of a link. A range replaces the sampling by length.
 export function linkItem(parsed, { lengthSeconds = null, range = null } = {}) {
   if (range !== null) return { type: "video", uri: parsed.link, processing: { type: "static", ...range } };
-  if (lengthSeconds !== null && lengthSeconds >= LONG_SECONDS)
-    return { type: "video", uri: parsed.link, processing: { type: "static", fps: 0.25 } };
-  return { type: "video", uri: parsed.link };
+  return { type: "video", uri: parsed.link, ...sampling(lengthSeconds) };
 }
 
-// Uploads a file and gives its video item to `use`. The copy at Google is deleted also when `use` fails.
+// Uploads a file and gives its video item and its length to `use`. The copy at Google is deleted also when `use` fails.
+// A file is often a screen recording, and Google asks for the high resolution to read small text in a video. At that
+// resolution a long file at the default 1 frame a second passes the free limit of tokens a minute.
 export async function withUpload(config, parsed, source, use) {
   const uploaded = await uploadFile(config, parsed, source);
   try {
-    const uri = await waitActive(config, uploaded, source);
-    return await use({ type: "video", uri, mime_type: parsed.mime });
+    const { uri, lengthSeconds } = await waitActive(config, uploaded, source);
+    const video = { type: "video", uri, mime_type: parsed.mime, resolution: "high", ...sampling(lengthSeconds) };
+    return await use(video, lengthSeconds);
   } finally {
     await deleteUpload(config, uploaded.name);
   }

@@ -26,7 +26,14 @@ function answered(response) {
   return `${response.status}${code}${error.message ? `: ${error.message}` : ""}`;
 }
 
-// Uploads the bytes of `file` ({path, mime}) and gives `{name, uri, state}` as Google reports them after the last chunk.
+// Google reports a length such as "12.5s" once it has processed the video. Gives whole seconds, or null when unknown.
+function readLength(file) {
+  const m = /^(\d+(?:\.\d+)?)s$/.exec(file?.videoMetadata?.videoDuration ?? "");
+  return m === null ? null : Math.round(Number(m[1]));
+}
+
+// Uploads the bytes of `file` ({path, mime}) and gives `{name, uri, state, lengthSeconds}` as Google reports them after
+// the last chunk.
 // A missing address is left to waitActive: from here on the copy has a name, and the caller deletes it.
 export async function uploadFile(config, file, source) {
   const fail = (why) => failure(config, source, why);
@@ -93,17 +100,18 @@ export async function uploadFile(config, file, source) {
   if (!isObject(reported) || typeof reported.name !== "string" || !FILE_NAME.test(reported.name)) {
     throw fail("the last chunk's answer names no file");
   }
-  return { name: reported.name, uri: reported.uri, state: reported.state };
+  return { name: reported.name, uri: reported.uri, state: reported.state, lengthSeconds: readLength(reported) };
 }
 
-// Polls until Google reports the file ACTIVE and gives its address. Any state but ACTIVE and FAILED is waited on.
+// Polls until Google reports the file ACTIVE and gives its address and its length. Any state but ACTIVE and FAILED is
+// waited on.
 export async function waitActive(config, uploaded, source) {
   const fail = (why) => failure(config, source, why);
   const { activeWaitMs, activePollMs } = config.limits;
   const tooLong = () =>
     fail(`Google did not report the file ${uploaded.name} ACTIVE within ${Math.round(activeWaitMs / 1000)} s`);
   const started = performance.now();
-  let { state, uri } = uploaded;
+  let { state, uri, lengthSeconds } = uploaded;
   while (state !== "ACTIVE") {
     if (state === "FAILED") throw fail(`Google reports the file ${uploaded.name} FAILED`);
     const left = activeWaitMs - (performance.now() - started);
@@ -129,9 +137,10 @@ export async function waitActive(config, uploaded, source) {
     const body = parseJson(response.text);
     state = body?.state;
     if (typeof body?.uri === "string" && body.uri !== "") uri = body.uri;
+    lengthSeconds = readLength(body);
   }
   if (typeof uri !== "string" || uri === "") throw fail(`the file ${uploaded.name} has no address`);
-  return uri;
+  return { uri, lengthSeconds };
 }
 
 // A failed delete is only logged: Google removes the copy by itself after 48 hours.

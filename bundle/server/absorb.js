@@ -147,13 +147,13 @@ export async function absorb(config, { source, project, order, again = false }, 
     throw refuse(`the note ${name} is already in the notes folder ${folder}`);
   await checkFolder(folder, fail);
   const about = await describe(config, parsed, source);
-  const writeNew = async (video) => {
-    const note = await makeNote(config, { ...call, about, video }, notify);
+  const writeNew = async (video, lengthSeconds) => {
+    const note = await makeNote(config, { ...call, about: { ...about, lengthSeconds }, video }, notify);
     if ((await save(writeNote, folder, name, note.text, fail)) === "written") return { file_name: name, ...note };
     // The name was taken during the call. For a link, the note there is about the same video, so it is returned.
     if (isLink) return { ...(await inPlace(folder, name, parsed.link, fail)), attempts: note.attempts };
     throw fail(`the note ${name} was put in the notes folder ${folder} during the call; nothing was replaced`);
   };
   // The note is written before the copy at Google is deleted: a slow delete cannot lose it.
-  return isLink ? writeNew(linkItem(parsed, about)) : withUpload(config, parsed, source, writeNew);
+  return isLink ? writeNew(linkItem(parsed, about), about.lengthSeconds) : withUpload(config, parsed, source, writeNew);
 }

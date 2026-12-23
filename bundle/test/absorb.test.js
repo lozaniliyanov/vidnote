@@ -205,7 +205,7 @@ test("a file named by its extension alone keeps that name as the title", async (
   });
 });
 
-test("a file's title is its base name without the extension; author, length and date are unknown", async () => {
+test("a file's title is its base name without the extension; author and date are unknown", async () => {
   await flow(async (ctx) => {
     const path = ctx.videoFile();
     ctx.queueUpload();
@@ -230,7 +230,7 @@ test("the absorb request holds prompts/absorb.md as its text, then the video", a
   });
 });
 
-test("a link of 600 s carries the fps object; of 599 s, of unknown length, and a file carry no processing", async () => {
+test("a link of 600 s carries the fps object; of 599 s and of unknown length carry no processing", async () => {
   const rows = [
     ["600 s", watchOf("PT10M"), { type: "video", uri: LINK, processing: { type: "static", fps: 0.25 } }],
     ["599 s", watchOf("PT9M59S"), { type: "video", uri: LINK }],
@@ -244,12 +244,25 @@ test("a link of 600 s carries the fps object; of 599 s, of unknown length, and a
       assert.deepEqual(ctx.sent()[0].input[1], item, what);
     });
   }
-  await flow(async (ctx) => {
-    ctx.queueUpload();
-    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
-    await absorb(ctx.config(), { source: ctx.videoFile() }, noop);
-    assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: FILE_URI, mime_type: "video/mp4" });
-  });
+});
+
+test("a file goes at high resolution, one of 600 s with the fps object too; its note gives the length that Google reports", async () => {
+  const item = { type: "video", uri: FILE_URI, mime_type: "video/mp4", resolution: "high" };
+  const rows = [
+    ["600 s, known at once", { duration: "600s" }, "600 s", { ...item, processing: { type: "static", fps: 0.25 } }],
+    ["599 s, known after a wait", { state: "PROCESSING", polls: ["ACTIVE"], duration: "599.200s" }, "599 s", item],
+    ["no length", {}, undefined, item],
+    ["a length in another form", { duration: "PT10M" }, undefined, item],
+  ];
+  for (const [what, upload, length, expected] of rows) {
+    await flow(async (ctx) => {
+      ctx.queueUpload(upload);
+      ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+      const r = await absorb(ctx.config(), { source: ctx.videoFile() }, noop);
+      assert.deepEqual(ctx.sent()[0].input[1], expected, what);
+      assert.equal(readHeader(r.text).length, length, what);
+    });
+  }
 });
 
 test("an answer with no video token in any *_tokens_by_modality list fails at step check; nothing is written", async () => {
@@ -335,7 +348,12 @@ test("a file is uploaded in chunks, waited for, sent by its URI, then deleted at
       ],
     );
     assert.equal(ctx.gemini.requestsFor("GET", `/v1beta/${FILE_NAME}`).length, 2);
-    assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: FILE_URI, mime_type: "video/mp4" });
+    assert.deepEqual(ctx.sent()[0].input[1], {
+      type: "video",
+      uri: FILE_URI,
+      mime_type: "video/mp4",
+      resolution: "high",
+    });
     const order = ctx.gemini.requests.map((q) => `${q.method} ${q.path}`);
     assert.deepEqual(order.slice(-2), [`POST ${INTERACTIONS}`, `DELETE /v1beta/${FILE_NAME}`]);
 

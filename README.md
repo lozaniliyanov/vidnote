@@ -77,6 +77,9 @@ Talk to Claude in your own words.
 
 vidnote takes YouTube links and `.mp4`, `.mov` and `.webm` files. A time range works on links.
 
+A file goes to Gemini at its high resolution, so that small text in a screen recording can be read. In a video of 10
+minutes or more, Gemini sees one picture every 4 seconds: something shown for a shorter time can be missing.
+
 ## Which model answers
 
 vidnote tests which Gemini models your key can use and asks Gemini to rank them by the quality of their notes. It then

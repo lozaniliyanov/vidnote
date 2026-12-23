@@ -101,17 +101,23 @@ export async function flow(fn, { state = freshState() } = {}) {
       if (watch !== null) youtube.queue("GET", "/watch", watch);
     },
     // The start, one answer per chunk (the last gives the file), the answers about its state, the delete.
-    queueUpload({ chunks = 3, uri = FILE_URI, state = "ACTIVE", polls = [], remove = { body: {} } } = {}) {
+    // `duration` is the length that Google reports for the file, in the form of https://ai.google.dev/api/files.
+    queueUpload({ chunks = 3, uri = FILE_URI, state = "ACTIVE", polls = [], duration, remove = { body: {} } } = {}) {
+      // Google knows the length once it has processed the file.
+      const length = (at) =>
+        duration === undefined || at !== "ACTIVE" ? {} : { videoMetadata: { videoDuration: duration } };
       gemini.queue("POST", UPLOAD, {
         headers: { "x-goog-upload-url": `${gemini.baseUrl}${UPLOAD}?upload_id=u1` },
         body: "",
       });
       for (let i = 1; i < chunks; i++) gemini.queue("POST", UPLOAD, { body: "" });
       gemini.queue("POST", UPLOAD, {
-        body: { file: { name: FILE_NAME, uri, mimeType: "video/mp4", state } },
+        body: { file: { name: FILE_NAME, uri, mimeType: "video/mp4", state, ...length(state) } },
       });
       for (const s of polls)
-        gemini.queue("GET", `/v1beta/${FILE_NAME}`, { body: { name: FILE_NAME, uri: FILE_URI, state: s } });
+        gemini.queue("GET", `/v1beta/${FILE_NAME}`, {
+          body: { name: FILE_NAME, uri: FILE_URI, state: s, ...length(s) },
+        });
       if (remove !== null) gemini.queue("DELETE", `/v1beta/${FILE_NAME}`, remove);
     },
     // The bodies of the interactions requests, parsed.
