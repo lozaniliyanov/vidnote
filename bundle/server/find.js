@@ -4,14 +4,15 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Refusal } from "./failure.js";
 import { readHeader } from "./note.js";
-import { oneLine } from "./util.js";
+import { oneLine, whyUnreachable } from "./util.js";
 
 async function listing(folder) {
   try {
     return await readdir(folder);
   } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw new Refusal(`the notes folder ${folder} cannot be read (${error.code ?? error.message})`);
+    const why = error.code === "ENOENT" ? await whyUnreachable(folder) : (error.code ?? error.message);
+    if (why === null) return [];
+    throw new Refusal(`the notes folder ${folder} cannot be read: ${why}`);
   }
 }
 

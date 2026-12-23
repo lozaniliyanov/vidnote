@@ -7,7 +7,7 @@ import { checkBody, findNoteOfLink, header, noteName, noteText, readHeader, repl
 import { readOembed, readWatchPage } from "./youtube.js";
 import { ask, linkItem, readPrompt, readSource, requireSettings, withUpload } from "./call.js";
 import { detail } from "./mask.js";
-import { endSentence, localDate } from "./util.js";
+import { endSentence, localDate, whyUnreachable } from "./util.js";
 
 // Makes the handler for a failed read of `what`.
 const cannotRead = (what, fail) => (error) => {
@@ -49,14 +49,15 @@ async function taken(folder, name, fail) {
 }
 
 // Runs before any request, so that no Gemini request is spent on a note that cannot be written. A missing folder is
-// fine: the write makes it.
+// fine, because the write makes it, unless its drive is not connected.
 async function checkFolder(folder, fail) {
   let info;
   try {
     info = await stat(folder);
   } catch (error) {
-    if (error.code === "ENOENT") return;
-    throw fail(`the notes folder ${folder} cannot be looked at: ${error.code ?? error.message}`);
+    const why = error.code === "ENOENT" ? await whyUnreachable(folder) : (error.code ?? error.message);
+    if (why === null) return;
+    throw fail(`the notes folder ${folder} cannot be looked at: ${why}`);
   }
   if (!info.isDirectory()) throw fail(`the notes folder ${folder} is not a folder`);
 }

@@ -889,6 +889,17 @@ test("absorb of a link, absorb of a file and look send requests only to the Gemi
   });
 });
 
+test("a notes folder on a drive that is not connected fails at step write before any request, and nothing is made", async () => {
+  await flow(async (ctx) => {
+    const drive = join(ctx.home, "no-drive");
+    const f = await failed(absorb(ctx.config({ notesFolder: join(drive, "notes") }), { source: LINK }, noop));
+    assert.equal(f.step, "write");
+    assert.match(f.detail, /no-drive does not exist/);
+    assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
+    assert.equal(existsSync(drive), false);
+  });
+});
+
 test("a notes folder whose path is a file fails at step write before any request", async () => {
   await flow(async (ctx) => {
     writeFileSync(ctx.folder, "a file");

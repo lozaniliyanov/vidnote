@@ -1,6 +1,6 @@
 // Small helpers that several modules use.
 import { randomBytes } from "node:crypto";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -26,6 +26,19 @@ const pad = (n, width) => String(n).padStart(width, "0");
 // yyyy-mm-dd in the time zone of this computer.
 export function localDate(date) {
   return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1, 2)}-${pad(date.getDate(), 2)}`;
+}
+
+// Says why a missing notes folder cannot be made with the first note, or gives null when it can. With the folder above it
+// missing too, its drive or network share is probably not connected.
+export async function whyUnreachable(folder) {
+  const parent = dirname(folder);
+  const missing = await stat(parent).then(
+    () => false,
+    (error) => error.code === "ENOENT",
+  );
+  return missing
+    ? `${parent} does not exist. Connect the drive or the share, or change the setting notes_folder`
+    : null;
 }
 
 // Writes the text to a temporary file beside `path`, so nobody sees a half-written file. `place` gets the temporary
