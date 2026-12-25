@@ -199,6 +199,7 @@ test("a good body passes and comes back normalised", () => {
     checkBody("\n## Summary\n## Points\n## Names\n## Unclear\n## Exact text", "src").startsWith("\n## Summary"),
     true,
   );
+  assert.doesNotThrow(() => checkBody(goodBody.replace("## Names", "   ## Names"), "src"));
 });
 
 test("each fault fails at step check and is named", () => {
@@ -235,7 +236,18 @@ test("each fault fails at step check and is named", () => {
     "## Summary\n````\n```\n## Points\n## Names\n## Unclear\n## Exact text\n",
     /missing heading Points/,
   ]);
-  rows.push(["an indented heading", goodBody.replace("## Names", "  ## Names"), /missing heading Names/]);
+  // CommonMark: one to three spaces before the hashes still make a heading, four make a code block.
+  for (const n of [1, 2, 3]) {
+    const pad = " ".repeat(n);
+    rows.push([`an extra heading after ${n} spaces`, goodBody + `\n${pad}## Extra\n`, /unknown heading Extra/]);
+    rows.push([`Summary again after ${n} spaces`, goodBody + `\n${pad}## Summary\n`, /heading Summary twice/]);
+    rows.push([`a title after ${n} spaces`, `${pad}# T\n` + goodBody, /title heading at line 1/]);
+  }
+  rows.push([
+    "a heading after 4 spaces is code",
+    goodBody.replace("## Names", "    ## Names"),
+    /missing heading Names/,
+  ]);
   rows.push(["the title wins over a missing heading", "# T\n" + without("Names"), /title heading/]);
   rows.push(["the unknown heading wins over a missing one", "## Extra\n" + without("Names"), /unknown heading Extra/]);
   rows.push([

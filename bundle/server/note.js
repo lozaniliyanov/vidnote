@@ -87,9 +87,11 @@ function firstFault(lines) {
       fence = { char: bare[0], length: fenceRun(bare) };
       continue;
     }
-    if (line.startsWith("# ")) return `title heading at line ${i + 1}`;
-    if (line.startsWith("## ")) {
-      const name = line.slice(3).trim();
+    // CommonMark: one to three spaces before the hashes still make a heading, four make a code block.
+    const head = line.replace(/^ {1,3}/, "");
+    if (head.startsWith("# ")) return `title heading at line ${i + 1}`;
+    if (head.startsWith("## ")) {
+      const name = head.slice(3).trim();
       if (!SECTIONS.includes(name)) return `unknown heading ${name} at line ${i + 1}`;
       found.push(name);
     }

@@ -21,6 +21,9 @@ const KEY_SETTING = "gemini_api_key";
 const codeOf = (error) =>
   typeof error.code === "string" ? error.code : typeof error.code === "number" ? String(error.code) : "";
 const stringOf = (v) => (typeof v === "string" ? v : "");
+// The HTTP status with the code of the body, once: one form of Google's errors gives the status again as the code.
+export const withCode = (status, code) =>
+  code === "" || code === String(status) ? String(status) : `${status} ${code}`;
 
 // Google sends an error as an object `{"error": {...}}` or as a list `[{"error": {...}}]`, and its code as a string or a
 // number. A body in neither form gives its text as the message.
@@ -192,7 +195,7 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
   }
 
   const error = readError(response.text);
-  const statusText = error.code === "" ? String(status) : `${status} ${error.code}`;
+  const statusText = withCode(status, error.code);
   const text = kept(error.message);
   if (status === 429) return { failed: limit(error, statusText, text), next: true };
   if (status === 404) return { failed: made("gone", statusText, text), next: true };
@@ -359,7 +362,7 @@ export async function listModels(config) {
     if (response.status !== 200) {
       const error = readError(response.text);
       return listFailed(
-        `answered ${response.status}${error.code ? ` ${error.code}` : ""}${error.message ? `: ${error.message}` : ""}`,
+        `answered ${withCode(response.status, error.code)}${error.message ? `: ${error.message}` : ""}`,
         config.key,
       );
     }

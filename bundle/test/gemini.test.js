@@ -440,6 +440,28 @@ test("without keepProviderText, a failed attempt gives its model and status only
   });
 });
 
+// Google's other form gives the HTTP status again as a number: {"error": {"code": 429, ...}}. The checker of 20/12/2026
+// saw "429 429" in a failure text.
+test("a code that is the HTTP status again is written once", async () => {
+  await withServer(async (fake) => {
+    fake.queue("POST", PATH, {
+      status: 429,
+      body: { error: { code: 429, message: "spent", status: "RESOURCE_EXHAUSTED" } },
+    });
+    fake.queue("POST", PATH, { status: 400, body: [{ error: { code: 400, message: "bad" } }] });
+    const r = await call(fake, ["a", "b"]);
+    assert.deepEqual(
+      r.attempts.map((a) => a.status),
+      ["429", "400"],
+    );
+    assert.doesNotMatch(r.detail, /429 429|400 400/);
+  });
+  await withServer(async (fake) => {
+    fake.queue("GET", "/v1beta/models", { status: 429, body: { error: { code: 429, message: "spent" } } });
+    assert.match((await listModels(config(fake))).detail, /answered 429: spent/);
+  });
+});
+
 test("a provider's message that holds the key comes back masked", async () => {
   await withServer(async (fake) => {
     const logs = [];

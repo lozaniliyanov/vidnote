@@ -5,7 +5,7 @@ import { basename } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
 import { AddressRefused, RequestTimeout, request } from "./http.js";
-import { readError } from "./gemini.js";
+import { readError, withCode } from "./gemini.js";
 import { detail, mask } from "./mask.js";
 import { Failure } from "./failure.js";
 import { isObject, parseJson } from "./util.js";
@@ -21,9 +21,7 @@ function failure(config, source, why) {
 
 function answered(response) {
   const error = readError(response.text);
-  // The older error form repeats the status as its code.
-  const code = error.code !== "" && error.code !== String(response.status) ? ` ${error.code}` : "";
-  return `${response.status}${code}${error.message ? `: ${error.message}` : ""}`;
+  return `${withCode(response.status, error.code)}${error.message ? `: ${error.message}` : ""}`;
 }
 
 // Google reports a length such as "12.5s" once it has processed the video. Gives whole seconds, or null when unknown.
