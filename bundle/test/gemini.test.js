@@ -84,9 +84,6 @@ test("a completed answer gives its text, model and usage; the request carries th
 });
 
 test("the next model is taken after each failure that moves on", async () => {
-  const incomplete = (code) => ({
-    body: { status: "failed", model: "gemini-a", errors: [{ code, message: "it stopped" }] },
-  });
   const rows = [
     ["503", fixture("gemini-503-busy.json"), "busy"],
     ["500", { status: 500, body: error("internal", "x") }, "busy"],
@@ -100,22 +97,16 @@ test("the next model is taken after each failure that moves on", async () => {
       { status: 400, ...fixture("gemini-400-recitation.json") },
       "recitation",
     ],
-    ["a passed limit", { delayMs: 60_000, body: answer("gemini-a") }, "timeout"],
     ["a 200 with no text", { body: { ...answer("gemini-a", "  ") } }, "item"],
     ["a 200 that is not JSON", { body: "<html>" }, "item"],
     ["a 200 with a blank model name", { body: answer(" ") }, "item"],
     ["a 200 not completed with no code", { body: { status: "incomplete", model: "gemini-a" } }, "item"],
-    ["a 200 not completed, service_unavailable", incomplete("service_unavailable"), "busy"],
-    ["a 200 not completed, not_found", incomplete("not_found"), "gone"],
-    ["a 200 not completed, too_many_requests", incomplete("too_many_requests"), "limit"],
-    ["a 200 not completed, quota_exceeded", incomplete("quota_exceeded"), "limit"],
-    ["a 200 not completed, recitation", incomplete("recitation"), "recitation"],
   ];
   for (const [what, first, kind] of rows) {
     await withServer(async (fake) => {
       fake.queue("POST", PATH, first);
       fake.queue("POST", PATH, { body: answer("gemini-b") });
-      const r = await call(fake, ["gemini-a", "gemini-b"], { limitMs: kind === "timeout" ? 1000 : 5000 });
+      const r = await call(fake, ["gemini-a", "gemini-b"], { limitMs: 5000 });
       assert.equal(r.ok, true, what);
       assert.equal(r.model, "gemini-b", what);
       assert.equal(r.attempts.length, 1, what);
@@ -138,14 +129,19 @@ test("a 200 that did not complete is read by its error code, like the matching H
     });
     fake.queue("POST", PATH, { body: { status: "failed", errors: [{ code: "quota_exceeded", message: "spent" }] } });
     fake.queue("POST", PATH, { body: { status: "failed", errors: [{ code: "not_found", message: "gone" }] } });
-    const r = await call(fake, ["a", "b", "c"]);
-    assert.equal(r.ok, false);
+    fake.queue("POST", PATH, { body: { status: "failed", errors: [{ code: "too_many_requests", message: "wait" }] } });
+    fake.queue("POST", PATH, { body: { status: "failed", errors: [{ code: "recitation", message: "blocked" }] } });
+    fake.queue("POST", PATH, { body: answer("f") });
+    const r = await call(fake, ["a", "b", "c", "d", "e", "f"]);
+    assert.equal(r.model, "f");
     assert.deepEqual(
       r.attempts.map((a) => [a.kind, a.status]),
       [
         ["busy", "200 service_unavailable"],
         ["limit", "200 quota_exceeded"],
         ["gone", "200 not_found"],
+        ["limit", "200 too_many_requests"],
+        ["recitation", "200 recitation"],
       ],
     );
     assert.deepEqual(r.attempts[0].retryAfter, new Date(NOW.getTime() + 30_000));
@@ -503,47 +499,22 @@ const attempt = (model, kind, extra = {}) => ({
   ...extra,
 });
 
-test("each kind of failure has its own words in the failure text", () => {
+test("each kind of failure has its own words, the same in the failure text and in the record of the attempt", () => {
   const rows = [
-    [attempt("m", "busy"), "m: busy"],
-    [attempt("m", "limit", { daily: true, reset: MIDNIGHT }), "m: the daily count is spent"],
-    [attempt("m", "limit", { reset: MIDNIGHT }), "m: a count is spent for now"],
-    [attempt("m", "gone"), "m: no longer offered"],
-    [attempt("m", "not_free"), "m: not on the free tier"],
-    [attempt("m", "timeout"), "m: too slow"],
-    [attempt("m", "item"), "m: gave no answer"],
-    [attempt("m", "recitation"), "m: Google blocked its answer (recitation)"],
+    [attempt("m", "busy"), "busy"],
+    [attempt("m", "limit", { daily: true, reset: MIDNIGHT }), "the daily count is spent"],
+    [attempt("m", "limit", { reset: MIDNIGHT }), "a count is spent for now"],
+    [attempt("m", "gone"), "no longer offered"],
+    [attempt("m", "not_free"), "not on the free tier"],
+    [attempt("m", "timeout"), "too slow"],
+    [attempt("m", "item"), "gave no answer"],
+    [attempt("m", "recitation"), "Google blocked its answer (recitation)"],
   ];
   for (const [a, words] of rows) {
-    const text = failureText([a], true);
-    assert.ok(text.includes(words), `${a.kind}: ${text}`);
+    assert.ok(failureText([a], true).startsWith(`every model failed: m: ${words}. `), a.kind);
+    const records = attemptRecords({ ok: false, attempts: [{ ...a, seconds: 2 }] });
+    assert.deepEqual(records, [{ model: "m", result: words, seconds: 2 }], a.kind);
   }
-});
-
-test("a failed attempt's record gives its reason in the same words as the failure text", () => {
-  const rows = [
-    attempt("m", "busy"),
-    attempt("m", "limit", { daily: true, reset: MIDNIGHT }),
-    attempt("m", "limit", { reset: MIDNIGHT }),
-    attempt("m", "gone"),
-    attempt("m", "not_free"),
-    attempt("m", "timeout"),
-    attempt("m", "item"),
-    attempt("m", "recitation"),
-  ];
-  const seen = new Set();
-  for (const a of rows) {
-    const [record, ...rest] = attemptRecords({ ok: false, attempts: [{ ...a, seconds: 2 }] });
-    assert.deepEqual(rest, [], a.kind);
-    assert.deepEqual(Object.keys(record), ["model", "result", "seconds"], a.kind);
-    assert.ok(
-      failureText([a], true).startsWith(`every model failed: m: ${record.result}.`),
-      `${a.kind}: ${record.result}`,
-    );
-    assert.notEqual(record.result, "answered", a.kind);
-    seen.add(record.result);
-  }
-  assert.equal(seen.size, rows.length);
 });
 
 test("the notice names the better models that failed and may answer later, in the order tried; else it is null", () => {

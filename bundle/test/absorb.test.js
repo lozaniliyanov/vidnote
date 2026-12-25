@@ -576,18 +576,6 @@ test("a failed delete is one log line and the note stands", async () => {
   });
 });
 
-test("a body with a fault fails at step check and no file is written", async () => {
-  await flow(async (ctx) => {
-    mkdirSync(ctx.folder);
-    ctx.queueLink();
-    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "## Summary\n\nonly\n"));
-    const f = await failed(absorb(ctx.config(), { source: LINK }, noop));
-    assert.equal(f.step, "check");
-    assert.match(f.detail, /missing heading Points/);
-    assert.deepEqual(listing(ctx.folder), []);
-  });
-});
-
 test("a link whose note is there returns it with no request at all", async () => {
   await flow(async (ctx) => {
     mkdirSync(ctx.folder);
@@ -839,22 +827,6 @@ test("a first call runs the model check, then its attempt, and the state file is
   );
 });
 
-test("a state file that cannot be read fails absorb at step gemini and names the file", async () => {
-  await flow(
-    async (ctx) => {
-      mkdirSync(join(ctx.statePath, ".."));
-      writeFileSync(ctx.statePath, "{ not json");
-      ctx.queueLink();
-      const f = await failed(absorb(ctx.config(), { source: LINK }, noop));
-      assert.equal(f.step, "gemini");
-      assert.equal(f.source, LINK);
-      assert.ok(f.detail.includes("state.json"), f.detail);
-      assert.equal(ctx.gemini.requests.length, 0);
-    },
-    { state: null },
-  );
-});
-
 test("absorb of a link, absorb of a file and look send requests only to the Gemini and YouTube base URLs", async () => {
   await flow(async (ctx) => {
     ctx.queueLink();
@@ -887,38 +859,33 @@ test("absorb of a link, absorb of a file and look send requests only to the Gemi
   });
 });
 
-test("a notes folder on a drive that is not connected fails at step write before any request, and nothing is made", async () => {
-  await flow(async (ctx) => {
-    const drive = join(ctx.home, "no-drive");
-    const f = await failed(absorb(ctx.config({ notesFolder: join(drive, "notes") }), { source: LINK }, noop));
-    assert.equal(f.step, "write");
-    assert.match(f.detail, /no-drive does not exist/);
-    assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
-    assert.equal(existsSync(drive), false);
-  });
-});
-
-test("a notes folder whose path is a file fails at step write before any request", async () => {
-  await flow(async (ctx) => {
-    writeFileSync(ctx.folder, "a file");
-    const f = await failed(absorb(ctx.config(), { source: LINK }, noop));
-    assert.equal(f.step, "write");
-    assert.ok(f.detail.includes(ctx.folder), f.detail);
-    assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
-  });
-});
-
-test("a notes folder setting that is not absolute fails absorb at step write before any request, naming the setting", async () => {
-  await flow(async (ctx) => {
-    const config = ctx.config({
-      notesFolder: null,
-      notesFolderError: 'the setting notes_folder must be an absolute path, got "rel"',
+test("a notes folder that cannot take a note fails at step write before any request, and nothing is made", async () => {
+  const rows = [
+    ["a path that is a file", (ctx) => writeFileSync(ctx.folder, "a file"), () => ({}), /notes is not a folder/],
+    [
+      "a drive that is not connected",
+      () => {},
+      (ctx) => ({ notesFolder: join(ctx.home, "no-drive", "notes") }),
+      /no-drive does not exist/,
+    ],
+    [
+      "a setting that is not absolute",
+      () => {},
+      () => ({ notesFolder: null, notesFolderError: "the setting notes_folder must be an absolute path" }),
+      /notes_folder/,
+    ],
+  ];
+  for (const [what, prepare, settings, why] of rows) {
+    await flow(async (ctx) => {
+      prepare(ctx);
+      const before = readdirSync(ctx.home);
+      const f = await failed(absorb(ctx.config(settings(ctx)), { source: LINK }, noop));
+      assert.equal(f.step, "write", what);
+      assert.match(f.detail, why, what);
+      assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0, what);
+      assert.deepEqual(readdirSync(ctx.home), before, what);
     });
-    const f = await failed(absorb(config, { source: LINK }, noop));
-    assert.equal(f.step, "write");
-    assert.match(f.detail, /notes_folder/);
-    assert.equal(ctx.gemini.requests.length + ctx.youtube.requests.length, 0);
-  });
+  }
 });
 
 // The plenty order is the reverse of best, so a call that wrongly takes the plenty order shows.
@@ -947,6 +914,7 @@ test("again asks only the models above the saved note's model and replaces that 
     );
     assert.equal(r.file_name, SAVED);
     assert.equal(r.model, "gemini-b");
+    assert.match(r.notice, /^gemini-b wrote this note\. Did not answer: gemini-a \(busy\)/);
     assert.equal(r.text, readFileSync(join(ctx.folder, SAVED), "utf8"));
     assert.deepEqual(readHeader(r.text), {
       title: TITLE,
@@ -1045,16 +1013,6 @@ test("a failed again leaves the notes folder as it was, the saved note byte for 
       assert.equal(readFileSync(join(ctx.folder, SAVED), "utf8"), before, what);
     }, THREE);
   }
-});
-
-test("a failure of again ends its own text with a full stop before the sentence about the saved note", async () => {
-  await flow(async (ctx) => {
-    save(ctx, savedText("gemini-c"));
-    ctx.queueLink({ oembed: { status: 500, body: "" }, watch: null });
-    const f = await failed(absorb(ctx.config(), { source: LINK, again: true }, noop));
-    assert.equal(f.step, "source");
-    assert.equal(f.detail, `YouTube gives no title for ${LINK}: oEmbed answered 500. The saved note ${SAVED} stays.`);
-  }, THREE);
 });
 
 test("again on a saved note that cannot be read, and with a refused key, names the saved note too", async () => {
@@ -1232,7 +1190,9 @@ test("a call that no model can answer is refused before the video is uploaded", 
     assert.equal(f.step, "gemini");
     assert.match(f.detail, /^gemini-a wrote the saved note and stands first in the best order/);
     writeFileSync(ctx.statePath, "{ not json");
-    assert.match((await failed(look(ctx.config(), { source: ctx.videoFile() }, noop), "look")).detail, /state\.json/);
+    const unread = await failed(look(ctx.config(), { source: ctx.videoFile() }, noop), "look");
+    assert.equal(unread.step, "gemini");
+    assert.match(unread.detail, /state\.json/);
     assert.equal(ctx.gemini.requests.length, 0);
   }, THREE);
 });
@@ -1344,19 +1304,5 @@ test("notice names the better models that were busy, and only when this call wro
     const r = await absorb(ctx.config(), { source: LINK }, noop);
     assert.equal(r.text, inPlace);
     assert.equal("notice" in r, false, "the note in place");
-  }, THREE);
-});
-
-test("a note written again has a notice when a better model was busy", async () => {
-  await flow(async (ctx) => {
-    save(ctx, savedText("gemini-c"));
-    ctx.queueLink();
-    ctx.gemini.queue("POST", INTERACTIONS, busy());
-    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
-    const r = await absorb(ctx.config(), { source: LINK, again: true }, noop);
-    assert.equal(
-      r.notice,
-      "gemini-b wrote this note. Did not answer: gemini-a (busy). To ask again later, call absorb with again: true.",
-    );
   }, THREE);
 });

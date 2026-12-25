@@ -33,18 +33,6 @@ test("a look with a range carries the offsets as strings and no fps, and the que
   });
 });
 
-test("with no question the text is the prompt alone", async () => {
-  await flow(async (ctx) => {
-    ctx.youtube.queue("GET", "/watch", { status: 404, body: "" });
-    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
-    await look(ctx.config(), { source: LINK }, noop);
-    assert.deepEqual(ctx.sent()[0].input, [
-      { type: "text", text: LOOK_PROMPT },
-      { type: "video", uri: LINK },
-    ]);
-  });
-});
-
 test("a range on a file is refused at step source with no request", async () => {
   await flow(async (ctx) => {
     const f = await failed(look(ctx.config(), { source: ctx.videoFile(), from: 1, to: 2 }, noop));
@@ -59,7 +47,11 @@ test("a look with no range reads the length from the watch page only, and a link
     ctx.youtube.queue("GET", "/watch", { body: '<meta itemprop="duration" content="PT10M0S">' });
     ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", DESCRIPTION));
     await look(ctx.config(), { source: LINK }, noop);
-    assert.deepEqual(ctx.sent()[0].input[1], { type: "video", uri: LINK, processing: { type: "static", fps: 0.25 } });
+    // With no question, the text is the prompt alone.
+    assert.deepEqual(ctx.sent()[0].input, [
+      { type: "text", text: LOOK_PROMPT },
+      { type: "video", uri: LINK, processing: { type: "static", fps: 0.25 } },
+    ]);
     assert.deepEqual(
       ctx.youtube.requests.map((q) => q.path),
       ["/watch"],

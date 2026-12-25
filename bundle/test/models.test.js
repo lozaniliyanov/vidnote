@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, mkdirSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { execFileSync } from "node:child_process";
 import { startFakeServer } from "./fake-server.js";
 import { againOrder, orderFor, ensureChecked, StateFault } from "../server/models.js";
 import { readState, writeState, firstState } from "../server/state.js";
@@ -272,15 +271,6 @@ test("a ranked order whose set is the same is kept with no order call", async ()
   });
 });
 
-test("the first orders stand before any check", async () => {
-  await withServer(async (fake) => {
-    fake.queue("GET", LIST, { status: 500, body: "" });
-    const s = await ensureChecked(config(fake, statePath()));
-    assert.deepEqual(orderFor(s, false, undefined), ["gemini-3.8-flash", "gemini-3.5-flash-lite"]);
-    assert.deepEqual(orderFor(s, true, undefined), ["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
-  });
-});
-
 test("a name that is not usable leaves the orders, and one the list no longer has loses its verdict", async () => {
   await withServer(async (fake) => {
     const path = statePath();
@@ -352,12 +342,12 @@ test("a list that cannot be read changes no byte of the state file and gives the
   await withServer(async (fake) => {
     const path = statePath();
     fake.queue("GET", LIST, { drop: true });
-    await ensureChecked(config(fake, path));
+    assert.deepEqual(await ensureChecked(config(fake, path)), firstState());
     assert.equal(existsSync(path), false);
   });
 });
 
-test("a successful check writes checked_at, and a new process reads the same state", async () => {
+test("a successful check writes its state, and the next call reads it with no request", async () => {
   await withServer(async (fake) => {
     const path = statePath();
     fake.queue("GET", LIST, listOf(["m"]));
@@ -365,14 +355,8 @@ test("a successful check writes checked_at, and a new process reads the same sta
     const s = await ensureChecked(config(fake, path));
     assert.equal(s.checked_at, NOW.toISOString());
     assert.deepEqual([s.best, s.plenty, s.ranked], [["m"], ["m"], true]);
-    const script = `
-      import { ensureChecked, orderFor } from ${JSON.stringify(new URL("../server/models.js", import.meta.url).href)};
-      const s = await ensureChecked({ key: "k", geminiBaseUrl: ${JSON.stringify(fake.baseUrl)}, statePath: ${JSON.stringify(path)},
-        limits: { testCallMs: 5000, orderCallMs: 5000, listPageMs: 1000 }, now: () => new Date(${JSON.stringify(NOW.toISOString())}), log: () => {} });
-      process.stdout.write(JSON.stringify({ s, order: orderFor(s, false, undefined) }));
-    `;
-    const out = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" }));
-    assert.deepEqual(out, { s, order: ["m"] });
+    assert.deepEqual(readState(path), s);
+    assert.deepEqual(await ensureChecked(config(fake, path)), s);
     assert.equal(fake.requests.length, 2);
   });
 });

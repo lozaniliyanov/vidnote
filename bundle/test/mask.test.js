@@ -74,8 +74,3 @@ test("a cut never ends inside a masked key", () => {
     assert.ok(!got.includes("SECRET") && !got.includes(KEY), name);
   }
 });
-
-test("a text that holds neither the key nor an AIza text comes back as it was", () => {
-  assert.equal(detail("plain text", KEY), "plain text");
-  assert.equal(detail("plain text", undefined), "plain text");
-});

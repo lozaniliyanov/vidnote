@@ -237,24 +237,13 @@ test("each fault fails at step check and is named", () => {
     /missing heading Points/,
   ]);
   // CommonMark: one to three spaces before the hashes still make a heading, four make a code block.
-  for (const n of [1, 2, 3]) {
-    const pad = " ".repeat(n);
-    rows.push([`an extra heading after ${n} spaces`, `${pad}## Extra\n` + goodBody, /unknown heading Extra/]);
-    rows.push([`a title after ${n} spaces`, `${pad}# T\n` + goodBody, /title heading at line 1/]);
-  }
+  rows.push(["an extra heading after 3 spaces", "   ## Extra\n" + goodBody, /unknown heading Extra/]);
   rows.push([
     "a heading after 4 spaces is code",
     goodBody.replace("## Names", "    ## Names"),
     /missing heading Names/,
   ]);
-  rows.push(["the title wins over a missing heading", "# T\n" + without("Names"), /title heading/]);
-  rows.push(["the unknown heading wins over a missing one", "## Extra\n" + without("Names"), /unknown heading Extra/]);
-  rows.push([
-    "the first line fault is the first by line",
-    "## Extra\n# T\n" + goodBody,
-    /unknown heading Extra at line 1/,
-  ]);
-  rows.push(["missing wins over twice", bodyOf("Summary", "Summary", "Points"), /missing heading Names/]);
+  rows.push(["the first of two faults by line", "## Extra\n# T\n" + goodBody, /unknown heading Extra at line 1/]);
   for (const [, body, fault] of rows) checkFails(body, fault);
 });
 

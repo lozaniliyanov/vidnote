@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -57,7 +58,13 @@ function objectsOf(schema) {
 test("the server offers the four tools and no other, each with closed schemas", async () => {
   const h = await harness();
   const { tools } = await h.client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["absorb", "look", "read_note", "search_notes"]);
+  const names = tools.map((t) => t.name);
+  assert.deepEqual(names.toSorted(), ["absorb", "look", "read_note", "search_notes"]);
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  assert.deepEqual(
+    manifest.tools.map((t) => t.name),
+    names,
+  );
   for (const t of tools) {
     for (const [what, schema] of [
       ["input", t.inputSchema],

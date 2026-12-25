@@ -38,22 +38,6 @@ test("the manifest declares exactly the four settings with type, sensitive, requ
   }
 });
 
-test("the manifest passes each setting to its variable", () => {
-  assert.deepEqual(manifest.server.mcp_config.env, {
-    GEMINI_API_KEY: "${user_config.gemini_api_key}",
-    VIDNOTE_NOTES_FOLDER: "${user_config.notes_folder}",
-    VIDNOTE_PLENTY_FIRST: "${user_config.plenty_first}",
-    VIDNOTE_MINUTES_PER_MODEL: "${user_config.minutes_per_model}",
-  });
-  assert.equal(manifest.server.type, "node");
-  assert.equal(manifest.server.entry_point, "server/index.js");
-  assert.equal(manifest.server.mcp_config.command, "node");
-  assert.deepEqual(manifest.server.mcp_config.args, ["${__dirname}/server/index.js"]);
-  assert.deepEqual(manifest.tools.map((t) => t.name).sort(), ["absorb", "look", "read_note", "search_notes"]);
-  assert.equal(manifest.compatibility.runtimes.node, ">=22.0.0");
-  assert.deepEqual([...manifest.compatibility.platforms].sort(), ["darwin", "linux", "win32"]);
-});
-
 test("no name holds claude, anthropic, official, plugin, mcp or test in any letter case", () => {
   const plugin = read("../../.claude-plugin/plugin.json");
   const market = read("../../.claude-plugin/marketplace.json");

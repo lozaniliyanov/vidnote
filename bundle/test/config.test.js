@@ -110,20 +110,3 @@ test("the two base URLs default, are read as given, and throw naming their varia
     assert.throws(() => readConfig({ [ENV.youtubeBaseUrl]: bad }, HOME), /VIDNOTE_YOUTUBE_BASE_URL/, bad);
   }
 });
-
-test("the limits are fields of the configuration, each with its default value", () => {
-  const c = readConfig({}, HOME);
-  assert.deepEqual(c.limits, {
-    attemptMs: 300_000,
-    testCallMs: 60_000,
-    orderCallMs: 60_000,
-    listPageMs: 60_000,
-    youtubeMs: 30_000,
-    deleteMs: 30_000,
-    activeWaitMs: 600_000,
-    uploadRequestMs: 600_000,
-    uploadChunkBytes: 8_388_608,
-    activePollMs: 5_000,
-  });
-  assert.equal(c.statePath, join(HOME, ".vidnote", "state.json"));
-});

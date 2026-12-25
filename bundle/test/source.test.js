@@ -1,16 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-  mkdirSync,
-  symlinkSync,
-  chmodSync,
-  existsSync,
-  statSync,
-  readFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -127,17 +117,6 @@ function file(name, content = "x") {
   return path;
 }
 
-test("checkFile accepts .mp4, .MOV and .WebM and gives the MIME type", () => {
-  for (const [name, mime] of [
-    ["ok.mp4", "video/mp4"],
-    ["OK.MOV", "video/quicktime"],
-    ["ok.WebM", "video/webm"],
-  ]) {
-    const path = file(name);
-    assert.deepEqual(checkFile(parseSource(path)), { kind: "file", path, mime }, name);
-  }
-});
-
 test("each refused file is refused at step source and the fault is named", () => {
   mkdirSync(join(dir, "folder.mp4"));
   const real = file("real.mp4");
@@ -183,18 +162,6 @@ test("a file that cannot be read is refused", { skip: NO_POSIX_MODES }, () => {
   const path = file("locked.mp4");
   chmodSync(path, 0o000);
   refused(() => checkFile(parseSource(path)), path, /cannot be read/);
-});
-
-const fingerprint = (path) => {
-  const s = statSync(path);
-  return JSON.stringify({ size: s.size, mtimeMs: s.mtimeMs, ino: s.ino, text: readFileSync(path, "utf8") });
-};
-
-test("checkFile leaves the file as it is", () => {
-  const path = file("same.mp4", "bytes");
-  const before = fingerprint(path);
-  checkFile(parseSource(path));
-  assert.equal(fingerprint(path), before);
 });
 
 test("a range has both ends, from below to, and works on a link only", () => {

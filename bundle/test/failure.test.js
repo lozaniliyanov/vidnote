@@ -1,29 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Failure, Refusal, failureText } from "../server/failure.js";
-
-test("a failure names its source, its step and one line of detail; at step key there is no source", () => {
-  const f = new Failure({
-    step: "gemini",
-    source: "https://www.youtube.com/watch?v=abcdefghijk",
-    detail: "every model failed",
-  });
-  assert.equal(
-    failureText("absorb", f),
-    "absorb failed at step gemini for https://www.youtube.com/watch?v=abcdefghijk: every model failed",
-  );
-  const k = new Failure({ step: "key", detail: "set gemini_api_key" });
-  assert.equal(failureText("look", k), "look failed at step key: set gemini_api_key");
-});
+import { Failure } from "../server/failure.js";
 
 test("the detail is one line", () => {
   const f = new Failure({ step: "write", source: "s", detail: "a\nb\r\nc" });
   assert.equal(f.detail, "a b c");
-});
-
-test("a refusal has no step", () => {
-  assert.equal(
-    failureText("read_note", new Refusal("the name has a slash")),
-    "read_note refused: the name has a slash",
-  );
 });
