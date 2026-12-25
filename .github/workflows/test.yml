@@ -1,0 +1,29 @@
+# Each push runs the suite of the server on Linux: the Home PC runs it on Windows by hand. The suite calls no real
+# service: a fake server answers for Google and YouTube.
+name: test
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: bundle
+    steps:
+      # Actions pinned by commit: v7.0.1 and v7.2.0.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          # The lowest version that package.json allows.
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: bundle/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Format
+        run: npm run format && git diff --exit-code
