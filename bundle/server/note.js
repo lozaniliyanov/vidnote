@@ -1,16 +1,15 @@
 // The note file: its name, its header, the check of its body, and the ways to find, write and replace it.
 import { constants } from "node:fs";
-import { copyFile, link, lstat, readdir } from "node:fs/promises";
+import { copyFile, link, lstat, readdir, readFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
 import { localDate, parseJson, replaceFile, writeWhole } from "./util.js";
 
+const fileStem = (path) => basename(path, extname(path)).replace(/[^A-Za-z0-9_-]/gu, "-");
+
 // `source` is the result of parseSource.
 export function noteName(source, now) {
-  const date = localDate(now);
-  if (source.kind === "link") return `${date}-${source.id}.md`;
-  const stem = basename(source.path, extname(source.path)).replace(/[^A-Za-z0-9_-]/gu, "-");
-  return `${date}-${stem}.md`;
+  return `${localDate(now)}-${source.kind === "link" ? source.id : fileStem(source.path)}.md`;
 }
 
 const KEYS = ["title", "link", "file", "author", "published", "absorbed", "length", "model", "project"];
@@ -72,6 +71,8 @@ const fenceRun = (bare) => {
   return n;
 };
 
+// The section Exact text is the last one, and it holds what the screen showed: a heading there is that of a file in the
+// video, so the look for faults ends at it.
 function firstFault(lines) {
   const found = [];
   let fence = null;
@@ -94,6 +95,7 @@ function firstFault(lines) {
       const name = head.slice(3).trim();
       if (!SECTIONS.includes(name)) return `unknown heading ${name} at line ${i + 1}`;
       found.push(name);
+      if (name === "Exact text") break;
     }
   }
   for (const name of SECTIONS) if (!found.includes(name)) return `missing heading ${name}`;
@@ -113,23 +115,34 @@ export function checkBody(text, source) {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Finds the note of a link under any date, the newest when there are several, or gives null.
-export async function findNoteOfLink(folder, id) {
+// The regular files of the folder that are named `<date>-<stem>.md`, the newest date first.
+async function notesNamed(folder, stem) {
   let names;
   try {
     names = await readdir(folder);
   } catch (error) {
-    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
     throw error;
   }
-  const ending = `-${id}.md`;
+  const ending = `-${stem}.md`;
   const matching = names
     .filter((n) => n.length === 10 + ending.length && DATE.test(n.slice(0, 10)) && n.slice(10) === ending)
     .sort()
     .reverse();
-  for (const name of matching) {
-    const stat = await lstat(join(folder, name));
-    if (stat.isFile()) return name;
+  const files = [];
+  for (const name of matching) if ((await lstat(join(folder, name))).isFile()) files.push(name);
+  return files;
+}
+
+// Finds the note of a link under any date, the newest when there are several, or gives null.
+export async function findNoteOfLink(folder, id) {
+  return (await notesNamed(folder, id))[0] ?? null;
+}
+
+// The same for a video file. Two file names can give one note name, so the header must name this file.
+export async function findNoteOfFile(folder, path) {
+  for (const name of await notesNamed(folder, fileStem(path))) {
+    if (readHeader(await readFile(join(folder, name), "utf8"))?.file === basename(path)) return name;
   }
   return null;
 }

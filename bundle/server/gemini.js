@@ -9,11 +9,17 @@ const MODELS = "/v1beta/models";
 // The largest page size: one page holds all names today.
 const MODELS_PAGE = "/v1beta/models?pageSize=1000";
 const NEXT_MODEL_STATUSES = new Set([404, 408, 500, 503, 504]);
-// Google can answer 200 and still give an error in the body. These codes are read like the matching HTTP status.
-const INCOMPLETE_CODES = new Set(["service_unavailable", "not_found", "too_many_requests", "quota_exceeded"]);
-// The code of a 400 when Google blocks an answer that repeats known text. The cause is the model's answer, not the
-// request, so another model may still answer.
+// The code when Google blocks an answer that repeats known text. The cause is the model's answer, not the request, so
+// another model may still answer.
 const RECITATION = "recitation";
+// Google can answer 200 and still give an error in the body. These codes are read like the matching HTTP status.
+const INCOMPLETE_CODES = new Set([
+  "service_unavailable",
+  "not_found",
+  "too_many_requests",
+  "quota_exceeded",
+  RECITATION,
+]);
 const DEFAULT_RETRY_AFTER_MS = 60_000;
 const PACIFIC = "America/Los_Angeles";
 const KEY_SETTING = "gemini_api_key";
@@ -125,9 +131,11 @@ function retryAfter(headers, now) {
   return new Date(now.getTime() + Number(value.trim()) * 1000);
 }
 
-// yyyy-mm-dd HH:MM in the time zone of this computer.
+// yyyy-mm-dd HH:MM in the time zone of this computer, rounded up to a whole minute: a time to try again that is cut to its
+// minute has often passed already.
 export function localTime(date) {
-  return `${localDate(date)} ${date.toTimeString().slice(0, 5)}`;
+  const minute = new Date(Math.ceil(date.getTime() / 60_000) * 60_000);
+  return `${localDate(minute)} ${minute.toTimeString().slice(0, 5)}`;
 }
 
 const headersOf = (key) => ({ "x-goog-api-key": key, "content-type": "application/json" });
@@ -184,6 +192,7 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
       const text = kept(incomplete.message);
       if (incomplete.code === "service_unavailable") return { failed: busy(statusText, text), next: true };
       if (incomplete.code === "not_found") return { failed: made("gone", statusText, text), next: true };
+      if (incomplete.code === RECITATION) return { failed: made("recitation", statusText, text), next: true };
       return { failed: limit(incomplete, statusText, text), next: true };
     }
     try {
@@ -301,6 +310,22 @@ export function attemptRecords(result) {
   return records;
 }
 
+// Which model gave the answer and which failed before it, for a failure that comes after an answer. `records` are those of
+// attemptRecords.
+export function answeredText(records) {
+  const failed = records.slice(0, -1).map((r) => `${r.model} (${r.result})`);
+  const after = failed.length === 0 ? "" : `, after ${failed.join(", ")}`;
+  return `The answer came from ${records.at(-1).model}${after}.`;
+}
+
+// The earliest time that Google gave for one of the failed attempts, or null.
+function earliestRetry(attempts) {
+  const times = attempts
+    .map((a) => (a.kind === "limit" ? a.reset : a.kind === "busy" ? a.retryAfter : null))
+    .filter((t) => t instanceof Date);
+  return times.length === 0 ? null : new Date(Math.min(...times));
+}
+
 // The kinds of failure that pass with time. For the other kinds a later call would fail the same way, or nobody knows.
 const NOTICE_KINDS = ["busy", "limit", "timeout"];
 
@@ -315,10 +340,12 @@ export function noticeText(result, best) {
   });
   if (above.length === 0) return null;
   const names = above.map((a) => `${a.model} (${reason(a)})`).join(", ");
-  return mask(
-    `${result.model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`,
-    null,
-  );
+  const time = earliestRetry(above);
+  const advice =
+    time === null
+      ? "To ask again later, call absorb with again: true."
+      : `To ask again, call absorb with again: true after ${localTime(time)} local time.`;
+  return `${result.model} wrote this note. Did not answer: ${names}. ${advice}`;
 }
 
 // Each model with its reason, then the earliest time to try again. Google's own message is added only for a spent
@@ -329,10 +356,7 @@ export function failureText(attempts, keepProviderText) {
     const google = a.kind === "limit" && keepProviderText && a.text ? ` (Google: ${a.text})` : "";
     return `${a.model}: ${words}${google}`;
   });
-  const times = attempts
-    .map((a) => (a.kind === "limit" ? a.reset : a.kind === "busy" ? a.retryAfter : null))
-    .filter((t) => t instanceof Date);
-  const earliest = times.length === 0 ? null : new Date(Math.min(...times.map((t) => t.getTime())));
+  const earliest = earliestRetry(attempts);
   const when =
     earliest === null ? "Google gave no time to try again." : `Try again after ${localTime(earliest)} local time.`;
   return oneLine(mask(`every model failed: ${lines.join("; ")}. ${when}`, null));

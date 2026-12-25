@@ -210,7 +210,7 @@ test("each fault fails at step check and is named", () => {
     bodyOf("Summary", "Points", "Names", "Names", "Unclear", "Exact text"),
     /heading Names twice/,
   ]);
-  rows.push(["Summary twice", goodBody + "\n## Summary\n", /heading Summary twice/]);
+  rows.push(["Summary twice", "## Summary\n\n" + goodBody, /heading Summary twice/]);
   rows.push([
     "two headings out of order",
     bodyOf("Summary", "Names", "Points", "Unclear", "Exact text"),
@@ -219,11 +219,11 @@ test("each fault fails at step check and is named", () => {
   rows.push([
     "the last two swapped",
     bodyOf("Summary", "Points", "Names", "Exact text", "Unclear"),
-    /Exact text before Unclear/,
+    /missing heading Unclear/,
   ]);
   rows.push(["a title line", "# A title\n\n" + goodBody, /title heading at line 1/]);
-  rows.push(["a title line late", goodBody + "\n# Late\n", /title heading at line \d+/]);
-  rows.push(["another heading", goodBody + "\n## Extra\n", /unknown heading Extra at line \d+/]);
+  rows.push(["a title line late", goodBody.replace("## Unclear", "# Late\n## Unclear"), /title heading at line \d+/]);
+  rows.push(["another heading", goodBody.replace("## Unclear", "## Extra\n## Unclear"), /unknown heading Extra at/]);
   rows.push(["a heading with another case", goodBody.replace("## Points", "## points"), /unknown heading points/]);
   rows.push(["a fence that never closes", "```\n" + goodBody, /missing heading Summary/]);
   rows.push([
@@ -239,8 +239,7 @@ test("each fault fails at step check and is named", () => {
   // CommonMark: one to three spaces before the hashes still make a heading, four make a code block.
   for (const n of [1, 2, 3]) {
     const pad = " ".repeat(n);
-    rows.push([`an extra heading after ${n} spaces`, goodBody + `\n${pad}## Extra\n`, /unknown heading Extra/]);
-    rows.push([`Summary again after ${n} spaces`, goodBody + `\n${pad}## Summary\n`, /heading Summary twice/]);
+    rows.push([`an extra heading after ${n} spaces`, `${pad}## Extra\n` + goodBody, /unknown heading Extra/]);
     rows.push([`a title after ${n} spaces`, `${pad}# T\n` + goodBody, /title heading at line 1/]);
   }
   rows.push([
@@ -260,22 +259,29 @@ test("each fault fails at step check and is named", () => {
 });
 
 test("a heading inside a backtick fence or a tilde fence counts as nothing", () => {
+  const inSummary = (text) => goodBody.replace("text of Summary", text);
   const rows = [
-    ["a fenced extra heading", goodBody + "\n```\n## Extra\n# Title\n```\n"],
-    ["a fenced title", goodBody.replace("text of Summary", "```\n# Title\n```")],
-    ["a tilde fence", goodBody + "\n~~~\n## Extra\n~~~\n"],
-    ["a fence with a language", goodBody + "\n```js\n## Extra\n```\n"],
-    ["a longer closing fence", goodBody + "\n```\n## Extra\n`````\n"],
+    ["a fenced extra heading and a title", inSummary("```\n## Extra\n# Title\n```")],
+    ["a tilde fence", inSummary("~~~\n## Extra\n~~~")],
+    ["a fence with a language", inSummary("```js\n## Extra\n```")],
+    ["a longer closing fence", inSummary("```\n## Extra\n`````")],
     [
       "a fenced real heading is not counted but another is",
       "## Summary\n```\n## Points\n```\n## Points\n## Names\n## Unclear\n## Exact text\n",
     ],
     ["a fence inside prose before the first heading", "```\n## Extra\n```\n" + goodBody],
-    ["a different fence inside a fence", goodBody + "\n```\n~~~\n## Extra\n```\n"],
+    ["a different fence inside a fence", inSummary("```\n~~~\n## Extra\n```")],
   ];
   for (const [name, body] of rows) assert.doesNotThrow(() => checkBody(body, "src"), name);
   checkFails(goodBody.replace("## Names", "```\n## Names\n```"), /missing heading Names/);
   checkFails(goodBody.replace("## Names", "~~~\n## Names\n~~~"), /missing heading Names/);
+});
+
+// A README on the screen comes as a fence with fences inside, and the first inner fence closes the outer one. The note of
+// a real video (2026-12-20) had this form.
+test("no line of the exact text is a fault, also a heading of a Markdown file that the video shows", () => {
+  const readme = "```markdown\n# Live Translate\n\n```bash\npnpm install\n```\n\n## Run\n\n## Summary\n# Title\n```\n";
+  assert.doesNotThrow(() => checkBody(`${goodBody}\n${readme}`, "src"));
 });
 
 test("text before Summary, a bare --- line and a hash without a space are not faults", () => {

@@ -1,6 +1,6 @@
 // The settings and the limits. No other module reads the environment variables.
-import { readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
 
 // The manifest is the one place of the name, the version and the range of minutes_per_model.
 const MANIFEST = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
@@ -14,6 +14,8 @@ export const ENV = Object.freeze({
   minutesPerModel: "VIDNOTE_MINUTES_PER_MODEL",
   geminiBaseUrl: "VIDNOTE_GEMINI_BASE_URL",
   youtubeBaseUrl: "VIDNOTE_YOUTUBE_BASE_URL",
+  // Claude Code sets it to the folder in which the session started. Other hosts do not.
+  sessionFolder: "CLAUDE_PROJECT_DIR",
 });
 
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
@@ -76,6 +78,26 @@ function plentyFirst(env) {
   throw new Error(`the setting plenty_first must be true or false, got "${raw}"`);
 }
 
+// In a git worktree, `.git` is a file that points into the main repository, whose name is the project's.
+function mainRepository(git) {
+  try {
+    return /([^\\/]+)[\\/]\.git[\\/]worktrees[\\/]/.exec(readFileSync(git, "utf8"))?.[1];
+  } catch {
+    return undefined; // `.git` is a folder.
+  }
+}
+
+// The name of the git top folder at or above the session's folder. Undefined when there is none.
+function project(env) {
+  let folder = setValue(env, ENV.sessionFolder);
+  while (folder !== null) {
+    const git = join(folder, ".git");
+    if (existsSync(git)) return mainRepository(git) ?? basename(folder);
+    folder = dirname(folder) === folder ? null : dirname(folder);
+  }
+  return undefined;
+}
+
 // A host can start the server without checking the range, for example with a value typed into its settings file.
 function minutesPerModel(env) {
   const raw = setValue(env, ENV.minutesPerModel);
@@ -91,6 +113,7 @@ export function readConfig(env, homeFolder) {
   return {
     key: key === null ? null : key.trim(),
     ...notesFolder(env, homeFolder),
+    project: project(env),
     plentyFirst: plentyFirst(env),
     minutesPerModelError,
     geminiBaseUrl: baseUrl(env, ENV.geminiBaseUrl, DEFAULT_GEMINI_BASE_URL),

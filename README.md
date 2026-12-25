@@ -87,8 +87,9 @@ asks the first model of that ranking. If that model is busy or its free calls fo
 answers, and Claude tells you which model wrote your note and why.
 
 When a lesser model wrote the note, say "absorb it again" later. vidnote asks only the models ranked above the one that
-wrote it, or all of them when that one is no longer ranked, and replaces the note when one of them answers. This works
-for links. To have a note by the first model written again, delete its file.
+wrote it, or all of them when that one is no longer ranked, and replaces the note when one of them answers. For a file,
+it does so only when the video is as long as the one in the note, because two videos can have one file name. To have a
+note by the first model written again, delete its file.
 
 When every model is spent, vidnote names each one with its reason and says when to try again. Your saved notes stay as
 they are.

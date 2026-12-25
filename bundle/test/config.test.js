@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readConfig, ENV } from "../server/config.js";
 
@@ -60,6 +62,36 @@ test("minutes_per_model sets the limit of one attempt: 5 when not set, else a nu
   for (const bad of ["0.9", "10.1", "-5", "five", "Infinity"]) {
     const c = readConfig({ [ENV.minutesPerModel]: bad }, HOME);
     assert.equal(c.minutesPerModelError, `the setting minutes_per_model must be a number from 1 to 10, got "${bad}"`);
+  }
+});
+
+test("the project is the name of the git top folder at or above the session's folder, of the main repository in a worktree", () => {
+  const root = mkdtempSync(join(tmpdir(), "vidnote-project-"));
+  try {
+    const make = (...parts) => {
+      const folder = join(root, ...parts);
+      mkdirSync(folder, { recursive: true });
+      return folder;
+    };
+    make("repo", ".git");
+    const pointer = (folder, gitdir) => writeFileSync(join(folder, ".git"), `gitdir: ${gitdir}\n`);
+    const worktree = make("trees", "a-branch");
+    pointer(worktree, join(root, "repo", ".git", "worktrees", "a-branch"));
+    const submodule = make("repo", "parts", "sub");
+    pointer(submodule, "../../.git/modules/sub");
+    const rows = [
+      ["the top folder itself", join(root, "repo"), "repo"],
+      ["a folder below it", make("repo", "a", "b"), "repo"],
+      ["a worktree", worktree, "repo"],
+      ["a submodule", submodule, "sub"],
+      ["no git folder", make("plain"), undefined],
+      ["a folder that does not exist", join(root, "gone", "x"), undefined],
+      ["a host that sets no folder", undefined, undefined],
+    ];
+    for (const [what, folder, project] of rows)
+      assert.equal(readConfig({ [ENV.sessionFolder]: folder }, HOME).project, project, what);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

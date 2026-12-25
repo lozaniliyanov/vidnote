@@ -1,8 +1,8 @@
 // The steps that the tools absorb and look share, from the key check to the check that the model saw the video.
 import { readFileSync } from "node:fs";
-import { Failure } from "./failure.js";
+import { Failure, extended } from "./failure.js";
 import { checkFile, parseSource } from "./source.js";
-import { attemptRecords, callModels, noticeText } from "./gemini.js";
+import { answeredText, attemptRecords, callModels, noticeText } from "./gemini.js";
 import { againOrder, ensureChecked, orderFor, StateFault } from "./models.js";
 import { deleteUpload, uploadFile, waitActive } from "./files.js";
 import { detail, mask } from "./mask.js";
@@ -72,10 +72,10 @@ function countsVideo(usage) {
   );
 }
 
-// Asks the models in order until one answers. With `again`, only the models above `upTo` in the best order are asked.
-// Gives `{text, model, attempts, notice}`; `notice` is null when there is nothing to tell the user. An answer that
-// counts no video token is refused: a model that could not open the video can still answer, with an invented text.
-export async function ask(config, { orderChoice, again = false, upTo, parts, source, keepProviderText, notify }) {
+// Gives the models of a call as `{order, best}`: `order` as they are asked, `best` the best order. With `again`, only the
+// models above `upTo` in the best order are asked. It comes before the upload of a file, so that a call that no model can
+// answer uploads nothing.
+export async function chooseModels(config, { orderChoice, again = false, upTo, source }) {
   let state;
   try {
     state = await ensureChecked(config);
@@ -89,8 +89,15 @@ export async function ask(config, { orderChoice, again = false, upTo, parts, sou
     const why = `${upTo} wrote the saved note and stands first in the best order: no better model can write it again. To have it written again, delete the note's file.`;
     throw new Failure({ step: "gemini", source, detail: detail(why, config.key) });
   }
+  return { order, best: state.best };
+}
+
+// Asks the chosen models in order until one answers. Gives `{text, model, attempts, notice}`; `notice` is null when there
+// is nothing to tell the user. An answer that counts no video token is refused: a model that could not open the video
+// can still answer, with an invented text.
+export async function ask(config, { models, parts, source, keepProviderText, notify }) {
   const result = await callModels(config, {
-    order,
+    order: models.order,
     parts,
     limitMs: config.limits.attemptMs,
     keepProviderText,
@@ -103,20 +110,10 @@ export async function ask(config, { orderChoice, again = false, upTo, parts, sou
       ? new Failure({ step: "key", detail: detailText })
       : new Failure({ step: result.step, source, detail: detailText });
   }
+  const attempts = attemptRecords(result);
   if (!countsVideo(result.usage)) {
-    throw new Failure({
-      step: "check",
-      source,
-      detail: detail(
-        `the answer of ${result.model} counts no video token: the model did not see the video`,
-        config.key,
-      ),
-    });
+    const why = "the answer counts no video token: the model did not see the video";
+    throw extended({ step: "check", source, detail: why }, answeredText(attempts));
   }
-  return {
-    text: result.text,
-    model: result.model,
-    attempts: attemptRecords(result),
-    notice: noticeText(result, state.best),
-  };
+  return { text: result.text, model: result.model, attempts, notice: noticeText(result, models.best) };
 }

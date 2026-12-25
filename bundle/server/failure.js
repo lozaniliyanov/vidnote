@@ -1,5 +1,5 @@
 // The errors that a user sees, and their text.
-import { oneLine } from "./util.js";
+import { endSentence, oneLine } from "./util.js";
 
 // A failure of `absorb` or `look`: a step, a source (none at step `key`) and one line of detail.
 export class Failure extends Error {
@@ -10,6 +10,11 @@ export class Failure extends Error {
     this.source = source;
     this.detail = this.message;
   }
+}
+
+// The same failure with one more sentence at the end of its detail.
+export function extended({ step, source, detail }, sentence) {
+  return new Failure({ step, source, detail: `${endSentence(detail)} ${sentence}` });
 }
 
 // A refusal of `search_notes` or `read_note`: they have no step.

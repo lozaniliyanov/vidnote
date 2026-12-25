@@ -33,12 +33,16 @@ const TOOLS = [
     description:
       "Turn a YouTube link or a video file into a Markdown note, saved in the notes folder. Use it when the user wants a video absorbed " +
       "or a note of it; to only ask what a video shows, use look. The video goes to Google's Gemini with the user's own key. " +
-      "A link that already has a saved note gives that note, with no request. To write the note of a link again, pass again: true: " +
+      "A link that already has a saved note gives that note, with no request. To write a saved note again, pass again: true: " +
       "it asks only the models ranked above the one that wrote the saved note (all of them when that one is not ranked), and replaces that note only when a new one is written.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     schema: closed({
       source: text("source").describe("A YouTube link, or the absolute path of a video file (.mp4, .mov or .webm)"),
-      project: text("project").optional().describe("The project the note belongs to, written to its header as given"),
+      project: text("project")
+        .optional()
+        .describe(
+          "Only when the note belongs to another project than that of the session's folder: its name, as given",
+        ),
       order: order
         .optional()
         .describe(
@@ -48,7 +52,7 @@ const TOOLS = [
         .boolean({ invalid_type_error: "again must be true or false" })
         .optional()
         .describe(
-          "true writes the saved note of a link again; only when the user asks for it, only for a link, and not with order plenty",
+          "true writes the saved note of the video again; only when the user asks for it, and not with order plenty",
         ),
     }),
     output: closed({

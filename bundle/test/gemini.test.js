@@ -109,6 +109,7 @@ test("the next model is taken after each failure that moves on", async () => {
     ["a 200 not completed, not_found", incomplete("not_found"), "gone"],
     ["a 200 not completed, too_many_requests", incomplete("too_many_requests"), "limit"],
     ["a 200 not completed, quota_exceeded", incomplete("quota_exceeded"), "limit"],
+    ["a 200 not completed, recitation", incomplete("recitation"), "recitation"],
   ];
   for (const [what, first, kind] of rows) {
     await withServer(async (fake) => {
@@ -547,8 +548,13 @@ test("a failed attempt's record gives its reason in the same words as the failur
 
 test("the notice names the better models that failed and may answer later, in the order tried; else it is null", () => {
   const BEST = ["gemini-a", "gemini-b", "gemini-c"];
-  const line = (model, names) =>
-    `${model} wrote this note. Did not answer: ${names}. To ask again later, call absorb with again: true.`;
+  const line = (model, names, time) =>
+    `${model} wrote this note. Did not answer: ${names}. ${
+      time === undefined
+        ? "To ask again later, call absorb with again: true."
+        : `To ask again, call absorb with again: true after ${localTime(time)} local time.`
+    }`;
+  const SOON = new Date(NOW.getTime() + 300_000);
   // `asked` is the model asked, `model` the name in Google's answer.
   const answered = (asked, attempts, model = asked) => ({
     ok: true,
@@ -571,12 +577,25 @@ test("the notice names the better models that failed and may answer later, in th
         attempt("gemini-a", "limit", { daily: true, reset: MIDNIGHT }),
         attempt("gemini-b", "timeout"),
       ]),
-      line("gemini-c", "gemini-a (the daily count is spent), gemini-b (too slow)"),
+      line("gemini-c", "gemini-a (the daily count is spent), gemini-b (too slow)", MIDNIGHT),
     ],
     [
       "a count spent for now above",
       answered("gemini-b", [attempt("gemini-a", "limit", { reset: MIDNIGHT })]),
-      line("gemini-b", "gemini-a (a count is spent for now)"),
+      line("gemini-b", "gemini-a (a count is spent for now)", MIDNIGHT),
+    ],
+    [
+      "the earliest time of two names above",
+      answered("gemini-c", [
+        attempt("gemini-a", "limit", { daily: true, reset: MIDNIGHT }),
+        attempt("gemini-b", "busy", { retryAfter: SOON }),
+      ]),
+      line("gemini-c", "gemini-a (the daily count is spent), gemini-b (busy)", SOON),
+    ],
+    [
+      "the time of a name below does not count",
+      answered("gemini-b", [attempt("gemini-c", "busy", { retryAfter: SOON }), attempt("gemini-a", "busy")]),
+      line("gemini-b", "gemini-a (busy)"),
     ],
     [
       "a name no longer offered and one not on the free tier above",
@@ -637,8 +656,12 @@ test("the time to retry is the earliest of a limit's reset and a busy answer's R
     const text = failureText(attempts, true);
     assert.ok(text.endsWith(`Try again after ${localTime(time)} local time.`), `${what}: ${text}`);
   }
-  const d = new Date(2026, 0, 2, 3, 4, 59);
-  assert.equal(localTime(d), "2026-01-02 03:04");
+});
+
+test("a time to retry is rounded up to a whole minute, so it is never before the time that Google gave", () => {
+  assert.equal(localTime(new Date(2026, 0, 2, 3, 4, 0)), "2026-01-02 03:04");
+  assert.equal(localTime(new Date(2026, 0, 2, 3, 4, 0, 1)), "2026-01-02 03:05");
+  assert.equal(localTime(new Date(2026, 11, 31, 23, 59, 20)), "2027-01-01 00:00");
 });
 
 test("when Google gave no time to retry, the failure text says so", () => {
