@@ -87,6 +87,15 @@ test("the marketplace lists the plugin once, from the repository root", () => {
   assert.equal(market.plugins[0].source, "./");
 });
 
+test("the pack holds every package that the server uses, and none that only the tests use", () => {
+  const { packages } = readJson("bundle/package-lock.json");
+  const used = Object.keys(packages).filter((path) => path !== "" && !packages[path].dev);
+  const packed = packEntries().flatMap(
+    (e) => /^(.*node_modules\/(?:@[^/]+\/)?[^/@.][^/]*)\/package\.json$/.exec(e)?.[1] ?? [],
+  );
+  assert.deepEqual(packed.sort(), used.sort());
+});
+
 test("the packed bundle equals the source, and holds the licence of the repository and no test folder", () => {
   const entries = packEntries();
   assert.deepEqual(

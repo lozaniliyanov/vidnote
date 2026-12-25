@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { McpServer } from "@modelcontextprotocol/server";
 import { registerTools } from "../server/tools.js";
 import { Failure, Refusal } from "../server/failure.js";
 
@@ -123,7 +122,7 @@ test("each tool refuses an unknown argument, names it, and its handler is not ca
   for (const [name, extra, arg] of rows) {
     const r = await h.call(name, { ...VALID[name], ...extra });
     assert.equal(r.refused, true, `${name} ${arg}`);
-    assert.match(r.text, new RegExp(`Unrecognized key.*'${arg}'`), `${name} ${arg}`);
+    assert.match(r.text, new RegExp(`Unrecognized key.*"${arg}"`), `${name} ${arg}`);
   }
   assert.equal(h.calls.length, 0);
   await h.close();

@@ -1,7 +1,7 @@
 // The entry point: reads the settings, registers the tools and connects over stdio. Only MCP messages may go to
 // stdout, so the log goes to stderr.
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { homedir } from "node:os";
 import { NAME, VERSION, readConfig } from "./config.js";
 import { registerTools } from "./tools.js";
@@ -35,12 +35,12 @@ function notesFolder() {
 }
 
 // MCP allows progress messages only to a client that sent a progress token.
-function progress(extra) {
-  const token = extra?._meta?.progressToken;
+function progress({ mcpReq }) {
+  const token = mcpReq._meta?.progressToken;
   if (token === undefined) return () => {};
   return ({ model, number, total }) => {
-    extra
-      .sendNotification({
+    mcpReq
+      .notify({
         method: "notifications/progress",
         params: { progressToken: token, progress: number, total, message: `trying ${model}` },
       })
@@ -49,8 +49,8 @@ function progress(extra) {
 }
 
 const handlers = {
-  absorb: async (args, extra) => absorb(config, args, progress(extra)),
-  look: async (args, extra) => look(config, args, progress(extra)),
+  absorb: async (args, context) => absorb(config, args, progress(context)),
+  look: async (args, context) => look(config, args, progress(context)),
   search_notes: async ({ query, limit }) => ({ notes: await searchNotes(notesFolder(), query, limit) }),
   read_note: async ({ file_name }) => readNote(notesFolder(), file_name),
 };

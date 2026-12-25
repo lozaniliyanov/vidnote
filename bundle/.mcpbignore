@@ -4,3 +4,17 @@ test/
 .github/
 # The settings of the formatter.
 .prettierrc.json
+# The TypeScript source of zod beside its code.
+node_modules/zod/src/
+# What only the tests use.
+node_modules/@modelcontextprotocol/client/
+node_modules/cross-spawn/
+node_modules/eventsource/
+node_modules/eventsource-parser/
+node_modules/isexe/
+node_modules/jose/
+node_modules/path-key/
+node_modules/pkce-challenge/
+node_modules/shebang-command/
+node_modules/shebang-regex/
+node_modules/which/

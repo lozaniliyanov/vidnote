@@ -4,14 +4,14 @@ import { Failure, Refusal, failureText } from "./failure.js";
 
 const text = (name) =>
   z
-    .string({ invalid_type_error: `${name} must be a string` })
+    .string({ error: `${name} must be a string` })
     .refine((s) => s.trim() !== "", { message: `${name} must not be blank` });
 const seconds = (name) =>
   z
-    .number({ invalid_type_error: `${name} must be a whole number of seconds` })
+    .number({ error: `${name} must be a whole number of seconds` })
     .int(`${name} must be a whole number of seconds`)
     .min(0, `${name} must be 0 or more`);
-const order = z.enum(["best", "plenty"], { errorMap: () => ({ message: "order must be best or plenty" }) });
+const order = z.enum(["best", "plenty"], { error: "order must be best or plenty" });
 
 // zod drops unknown arguments silently by default; strict() refuses them and names them.
 const closed = (shape) => z.object(shape).strict();
@@ -49,7 +49,7 @@ const TOOLS = [
           "Which models this call asks first: best (the best notes) or plenty (the most free calls a day). Left out, the user's setting decides",
         ),
       again: z
-        .boolean({ invalid_type_error: "again must be true or false" })
+        .boolean({ error: "again must be true or false" })
         .optional()
         .describe(
           "true writes the saved note of the video again; only when the user asks for it, and not with order plenty",
@@ -99,7 +99,7 @@ const TOOLS = [
     schema: closed({
       query: text("query").describe("The text to find, in any letter case; not a pattern"),
       limit: z
-        .number({ invalid_type_error: "limit must be a whole number from 1 to 50" })
+        .number({ error: "limit must be a whole number from 1 to 50" })
         .int("limit must be a whole number from 1 to 50")
         .min(1, "limit must be a whole number from 1 to 50")
         .max(50, "limit must be a whole number from 1 to 50")
@@ -146,9 +146,9 @@ export function registerTools(server, handlers, hide) {
   for (const tool of TOOLS) {
     const handler = handlers[tool.name];
     const { description, annotations, schema: inputSchema, output: outputSchema } = tool;
-    server.registerTool(tool.name, { description, annotations, inputSchema, outputSchema }, async (args, extra) => {
+    server.registerTool(tool.name, { description, annotations, inputSchema, outputSchema }, async (args, context) => {
       try {
-        return success(await handler(args, extra));
+        return success(await handler(args, context));
       } catch (error) {
         if (error instanceof Failure || error instanceof Refusal) return failure(tool.name, error, hide);
         throw error;
