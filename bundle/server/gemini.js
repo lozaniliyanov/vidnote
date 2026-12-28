@@ -213,6 +213,8 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
     return keyCheck(config, model, status, statusText, text, limitMs, made, line);
   }
   if (status === 400 && error.code === RECITATION) return { failed: made("recitation", statusText, text), next: true };
+  // One model can refuse a video that the next one takes, and a refusal costs no time.
+  if (status === 400) return { failed: made("rejected", statusText, text), next: true };
   return {
     failed: made("item", statusText, text),
     next: false,
@@ -290,6 +292,7 @@ const REASONS = {
   timeout: () => "too slow",
   item: () => "gave no answer",
   recitation: () => "Google blocked its answer (recitation)",
+  rejected: () => "refused the request",
 };
 
 function reason(attempt) {
@@ -349,11 +352,13 @@ export function noticeText(result, best) {
 }
 
 // Each model with its reason, then the earliest time to try again. Google's own message is added only for a spent
-// limit, because it gives the limit's size. The text is not cut to a length: a cut would lose the time at its end.
+// limit, because it gives the limit's size, and for a refused request, because only it can say what is wrong. The text is
+// not cut to a length: a cut would lose the time at its end.
 export function failureText(attempts, keepProviderText) {
   const lines = attempts.map((a) => {
-    const words = reason(a);
-    const google = a.kind === "limit" && keepProviderText && a.text ? ` (Google: ${a.text})` : "";
+    const words = a.kind === "rejected" ? a.status : reason(a);
+    const isShown = keepProviderText && (a.kind === "limit" || a.kind === "rejected");
+    const google = isShown && a.text ? ` (Google: ${a.text})` : "";
     return `${a.model}: ${words}${google}`;
   });
   const earliest = earliestRetry(attempts);

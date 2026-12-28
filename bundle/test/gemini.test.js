@@ -97,6 +97,9 @@ test("the next model is taken after each failure that moves on", async () => {
       { status: 400, ...fixture("gemini-400-recitation.json") },
       "recitation",
     ],
+    // One model refuses a video that the next one takes: gemma-4-31b-it on 28/12/2026.
+    ["400 invalid_request", { status: 400, ...fixture("gemini-400.json") }, "rejected"],
+    ["400 with no body", { status: 400, body: "" }, "rejected"],
     ["a 200 with no text", { body: { ...answer("gemini-a", "  ") } }, "item"],
     ["a 200 that is not JSON", { body: "<html>" }, "item"],
     ["a 200 with a blank model name", { body: answer(" ") }, "item"],
@@ -149,14 +152,8 @@ test("a 200 that did not complete is read by its error code, like the matching H
   });
 });
 
-test("the call ends with no other model after a 400, another status, or a 403 whose key check answers 200", async () => {
+test("the call ends with no other model after an unknown status, or a 403 whose key check answers 200", async () => {
   const rows = [
-    [
-      "400",
-      { status: 400, ...fixture("gemini-400.json") },
-      null,
-      /gemini-a: 400 invalid_request: Unknown parameter 'zzz'/,
-    ],
     ["418", { status: 418, body: "teapot" }, null, /gemini-a: 418/],
     [
       "a redirect",
@@ -203,25 +200,50 @@ test("the call ends with no other model after a 400, another status, or a 403 wh
   }
 });
 
+test("when every model refuses the request, the failure names each status, with Google's words only when they are kept", async () => {
+  const badRequest = { status: 400, ...fixture("gemini-400.json") };
+  for (const [keepProviderText, words] of [
+    [true, " (Google: Unknown parameter 'zzz'.)"],
+    [false, ""],
+  ]) {
+    await withServer(async (fake) => {
+      fake.queue("POST", PATH, badRequest);
+      fake.queue("POST", PATH, { status: 503, body: error("service_unavailable", "x") });
+      fake.queue("POST", PATH, badRequest);
+      const r = await call(fake, ["a", "b", "c"], { keepProviderText });
+      assert.equal(r.ok, false);
+      assert.equal(r.step, "gemini");
+      assert.equal(
+        r.detail,
+        `every model failed: a: 400 invalid_request${words}; b: busy; c: 400 invalid_request${words}. Google gave no time to try again.`,
+      );
+    });
+  }
+});
+
 test("an attempt that ends the call names the failed attempts before it, each with its reason", async () => {
   const daily = { status: 429, ...fixture("gemini-429-daily.json") };
   const busy = { status: 503, body: error("service_unavailable", "x") };
-  const badRequest = { status: 400, ...fixture("gemini-400.json") };
+  const teapot = { status: 418, body: "" };
   const refused = { status: 403, ...fixture("gemini-403.json") };
   const rows = [
     [
       "an item after two failed attempts",
-      [daily, busy, badRequest],
+      [daily, busy, teapot],
       null,
       "gemini",
-      "c: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: the daily count is spent; b: busy.",
+      "c: 418. Tried before it: a: the daily count is spent; b: busy.",
     ],
     [
-      "an item after a blocked answer",
-      [{ status: 400, ...fixture("gemini-400-recitation.json") }, badRequest],
+      "an item after a blocked answer and a refused request",
+      [
+        { status: 400, ...fixture("gemini-400-recitation.json") },
+        { status: 400, ...fixture("gemini-400.json") },
+        teapot,
+      ],
       null,
       "gemini",
-      "b: 400 invalid_request: Unknown parameter 'zzz'. Tried before it: a: Google blocked its answer (recitation).",
+      "c: 418. Tried before it: a: Google blocked its answer (recitation); b: refused the request.",
     ],
     [
       "the video refused with the key good, after a busy attempt",
@@ -237,7 +259,7 @@ test("an attempt that ends the call names the failed attempts before it, each wi
       "key",
       "Google refused the key: change the setting gemini_api_key in the plugin's settings (b: 403 permission_denied: Your API key lacks permission for this resource). Tried before it: a: busy.",
     ],
-    ["an ending first attempt", [badRequest], null, "gemini", "a: 400 invalid_request: Unknown parameter 'zzz'."],
+    ["an ending first attempt", [teapot], null, "gemini", "a: 418"],
   ];
   for (const [what, answers, probe, step, detail] of rows) {
     await withServer(async (fake) => {
@@ -430,7 +452,10 @@ test("without keepProviderText, a failed attempt gives its model and status only
         ["d", "400 invalid_request", ""],
       ],
     );
-    assert.equal(r.detail, "d: 400 invalid_request. Tried before it: a: the daily count is spent; b: busy; c: busy.");
+    assert.match(
+      r.detail,
+      /^every model failed: a: the daily count is spent; b: busy; c: busy; d: 400 invalid_request\. Try again after /,
+    );
     for (const line of [r.detail, ...logs]) assert.doesNotMatch(line, /secret/);
     assert.equal(logs.length, 4);
     assert.match(logs[0], /a: 429 too_many_requests/);

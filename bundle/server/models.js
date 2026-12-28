@@ -60,7 +60,7 @@ function verdictOf(name, result) {
   }
   if (result.step === "key") return "undecided";
   const last = result.attempts[result.attempts.length - 1].kind;
-  return last === "gone" || last === "not_free" || last === "item" ? "refused" : "undecided";
+  return ["gone", "not_free", "item", "rejected"].includes(last) ? "refused" : "undecided";
 }
 
 // The models to rank: the old best order first, then the new models in list order. A model of the old order whose test
