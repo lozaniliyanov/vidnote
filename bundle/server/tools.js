@@ -120,6 +120,12 @@ const TOOLS = [
           text: z.string().describe("That line"),
         }),
       ),
+      not_read: z
+        .array(z.string())
+        .optional()
+        .describe(
+          "The notes that could not be read, each with its error code: tell the user that they were not searched",
+        ),
     }),
   },
   {

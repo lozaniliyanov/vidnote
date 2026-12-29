@@ -58,7 +58,7 @@ const forCall = ({ mcpReq }) => ({ ...config, signal: mcpReq.signal });
 const handlers = {
   absorb: async (args, context) => absorb(forCall(context), args, progress(context)),
   look: async (args, context) => look(forCall(context), args, progress(context)),
-  search_notes: async ({ query, limit }) => ({ notes: await searchNotes(notesFolder(), query, limit) }),
+  search_notes: async ({ query, limit }) => searchNotes(notesFolder(), query, limit),
   read_note: async ({ file_name }) => readNote(notesFolder(), file_name),
 };
 

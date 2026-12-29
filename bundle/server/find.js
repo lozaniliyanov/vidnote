@@ -17,7 +17,8 @@ async function listing(folder) {
 }
 
 // Finds the notes that contain a text, in any letter case. File names start with the date, so descending order
-// gives the newest first.
+// gives the newest first. Gives `{notes, not_read}`; `not_read` names the notes that could not be read, and is left out when
+// there is none.
 export async function searchNotes(folder, query, limit) {
   if (query.includes("\u0000") || oneLine(query) !== query)
     throw new Refusal("the query must not hold a line break or a NUL character");
@@ -27,6 +28,7 @@ export async function searchNotes(folder, query, limit) {
     .sort()
     .reverse();
   const found = [];
+  const notRead = [];
   for (const name of names) {
     if (found.length === limit) break;
     const path = join(folder, name);
@@ -35,7 +37,8 @@ export async function searchNotes(folder, query, limit) {
       if (!(await lstat(path)).isFile()) continue;
       text = await readFile(path, "utf8");
     } catch (error) {
-      throw new Refusal(`the note ${name} cannot be read (${error.code ?? error.message})`);
+      notRead.push(`${name} (${error.code ?? error.message})`);
+      continue;
     }
     const lines = text.split(/\r?\n/);
     const at = lines.findIndex((l) => l.toLowerCase().includes(wanted));
@@ -46,7 +49,7 @@ export async function searchNotes(folder, query, limit) {
     if (head.project !== undefined) hit.project = head.project;
     found.push({ ...hit, line: at + 1, text: lines[at] });
   }
-  return found;
+  return { notes: found, ...(notRead.length === 0 ? {} : { not_read: notRead }) };
 }
 
 // The name comes from the caller, so everything that could lead out of the notes folder is refused.
