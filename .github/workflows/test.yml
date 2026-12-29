@@ -17,8 +17,6 @@ jobs:
     defaults:
       run:
         working-directory: bundle
-        # On Windows this is the bash of Git, which brings the unzip that a test needs.
-        shell: bash
     steps:
       # Actions pinned by commit: v7.0.1 and v7.2.0.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -28,6 +26,9 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: bundle/package-lock.json
+      # A test reads the pack with unzip, which the Windows runner does not have.
+      - if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
       - run: npm ci
       - run: npm test
       - name: Format
