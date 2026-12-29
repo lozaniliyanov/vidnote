@@ -1244,6 +1244,22 @@ test("again on a file whose video can be another one than the saved note's asks 
   }
 });
 
+test("again on a file finds the note that an earlier version saved under dashes, and keeps its name", async () => {
+  await flow(async (ctx) => {
+    const old = "2026-12-01-------.md";
+    mkdirSync(ctx.folder);
+    writeFileSync(
+      join(ctx.folder, old),
+      '---\ntitle: "Лекция"\nfile: "Лекция.mp4"\nabsorbed: "2026-12-01"\nlength: "12 s"\nmodel: "gemini-b"\n---\n\nOLD\n',
+    );
+    ctx.queueUpload({ duration: "12s" });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+    const r = await absorb(ctx.config(), { source: ctx.videoFile("Лекция.mp4"), again: true }, noop);
+    assert.equal(r.file_name, old);
+    assert.deepEqual(listing(ctx.folder), [old]);
+  });
+});
+
 test("again on a file with no saved note of that very file writes a new note and leaves the others", async () => {
   await flow(async (ctx) => {
     // The first name is cleaned to the same note name; the second has no header.

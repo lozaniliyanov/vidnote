@@ -12,6 +12,9 @@ const fileStem = (path) =>
     .normalize("NFC")
     .replace(/[^\p{L}\p{M}\p{N}_-]/gu, "-");
 
+// The stem that versions before 0.4.0 gave: their notes still have it in their names.
+const oldFileStem = (path) => basename(path, extname(path)).replace(/[^A-Za-z0-9_-]/gu, "-");
+
 // `source` is the result of parseSource.
 export function noteName(source, now) {
   return `${localDate(now)}-${source.kind === "link" ? source.id : fileStem(source.path)}.md`;
@@ -154,8 +157,10 @@ export async function findNoteOfLink(folder, id) {
 
 // The same for a video file. Two file names can give one note name, so the header must name this file.
 export async function findNoteOfFile(folder, path) {
-  for (const name of await notesNamed(folder, fileStem(path))) {
-    if (readHeader(await readFile(join(folder, name), "utf8"))?.file === basename(path)) return name;
+  for (const stem of new Set([fileStem(path), oldFileStem(path)])) {
+    for (const name of await notesNamed(folder, stem)) {
+      if (readHeader(await readFile(join(folder, name), "utf8"))?.file === basename(path)) return name;
+    }
   }
   return null;
 }
