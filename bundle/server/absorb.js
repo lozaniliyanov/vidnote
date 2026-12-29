@@ -67,9 +67,11 @@ async function checkFolder(folder, fail) {
   try {
     info = await stat(folder);
   } catch (error) {
-    const why = error.code === "ENOENT" ? await whyUnreachable(folder) : (error.code ?? error.message);
+    if (error.code !== "ENOENT")
+      throw fail(`the notes folder ${folder} cannot be looked at: ${error.code ?? error.message}`);
+    const why = await whyUnreachable(folder);
     if (why === null) return;
-    throw fail(`the notes folder ${folder} cannot be looked at: ${why}`);
+    throw fail(`no notes folder: ${why}`);
   }
   if (!info.isDirectory()) throw fail(`the notes folder ${folder} is not a folder`);
 }

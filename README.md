@@ -89,8 +89,8 @@ no clear answer and, after 30 days, those that it refused, at most once a day. T
 of the day, and on a paid key they cost money like any other call.
 
 vidnote then asks Gemini to rank the models by the quality of their notes. That ranking is a guess: Gemini knows only the
-names of the models and has not seen their notes. vidnote asks the first model of the ranking. If that model is busy or its free calls for the day are spent, the next one
-answers, and Claude tells you which model wrote your note and why.
+names of the models and has not seen their notes. vidnote asks the first model of the ranking. If that model is busy or
+its free calls for the day are spent, the next one answers, and Claude tells you which model wrote your note and why.
 
 When a lesser model wrote the note, say "absorb it again" later. vidnote asks only the models ranked above the one that
 wrote it, or all of them when that one is no longer ranked, and replaces the note when one of them answers. For a file,

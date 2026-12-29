@@ -938,6 +938,13 @@ test("a notes folder that cannot take a note fails at step write before any requ
       /no-drive does not exist/,
     ],
     [
+      // A detail is cut at 200 characters, and what the user must do stands at its end.
+      "a drive with a long path",
+      () => {},
+      (ctx) => ({ notesFolder: join(ctx.home, "d".repeat(50), "notes") }),
+      /change the setting notes_folder$/,
+    ],
+    [
       "a setting that is not absolute",
       () => {},
       () => ({ notesFolder: null, notesFolderError: "the setting notes_folder must be an absolute path" }),

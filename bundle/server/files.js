@@ -145,7 +145,8 @@ export async function waitActive(config, uploaded, source) {
   return { uri, lengthSeconds };
 }
 
-// It runs also after a cancel, so it takes no signal. A failed delete is only logged: Google removes the copy by itself after 48 hours.
+// It runs also after a cancel, so it takes no signal. A failed delete is only logged: Google removes the copy by itself
+// after 48 hours.
 export async function deleteUpload(config, name) {
   let why;
   try {
