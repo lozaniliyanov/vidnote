@@ -83,7 +83,7 @@ test("the annotations say which tools only read and which reach the internet", a
   const { tools } = await h.client.listTools();
   assert.deepEqual(Object.fromEntries(tools.map((t) => [t.name, t.annotations])), {
     absorb: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
-    look: { readOnlyHint: true, openWorldHint: true },
+    look: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     search_notes: { readOnlyHint: true, openWorldHint: false },
     read_note: { readOnlyHint: true, openWorldHint: false },
   });

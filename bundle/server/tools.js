@@ -76,7 +76,8 @@ const TOOLS = [
       "Describe what a YouTube link or a video file shows, with timestamps, and answer a question about it. " +
       "Use it when the user asks about a video and wants no note: it saves nothing. " +
       "The video goes to Google's Gemini with the user's own key. from and to pick a part of the video; they work on links only.",
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    // It saves no note, but it puts a copy of a video file at Google for the time of the call.
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     schema: closed({
       source: text("source").describe("A YouTube link, or the absolute path of a video file (.mp4, .mov or .webm)"),
       question: text("question").optional().describe("A question to answer from what the video shows"),
