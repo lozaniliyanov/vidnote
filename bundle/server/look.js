@@ -11,7 +11,7 @@ export async function look(config, { source, question, from, to, order: orderCho
   const range = checkRange(parsed.kind, from, to, source);
   const prompt = readPrompt("look.md");
   const text = question === undefined ? prompt : `${prompt}\n## Question\n\n${question}\n`;
-  const models = await chooseModels(config, { orderChoice, source });
+  const models = await chooseModels(config, { orderChoice, source }, notify);
   const run = async (item) => {
     const answer = await ask(config, {
       models,

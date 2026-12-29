@@ -118,6 +118,69 @@ test("only stable models that can generate are tested", async () => {
   });
 });
 
+test("of the recorded list, no model that makes pictures, speech or music, or that only transcribes, is tested", async () => {
+  const recorded = JSON.parse(
+    readFileSync(new URL("./fixtures/gemini/gemini-models-list.json", import.meta.url), "utf8"),
+  );
+  await withServer(async (fake) => {
+    fake.queue("GET", LIST, { body: recorded.body ?? recorded });
+    await ensureChecked(config(fake, statePath()));
+    assert.deepEqual(models(fake).slice(0, 17), [
+      "gemma-4-26b-a4b-it",
+      "gemma-4-31b-it",
+      "gemini-2.5-pro",
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-3.1-flash-lite",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-omni-1.1-flash",
+      "gemini-omni-1.2-flash",
+      "gemini-3.6-flash",
+      "gemini-3.7-flash",
+      "gemini-3.8-flash",
+      "gemini-4-argon",
+      "gemini-4-carbon",
+      "gemini-4-hydrogen",
+      "gemini-4-neon",
+    ]);
+    assert.equal(models(fake).length, 17);
+  });
+});
+
+test("a model that makes pictures leaves the orders, also when an earlier check found it usable", async () => {
+  await withServer(async (fake) => {
+    const path = statePath();
+    await writeState(
+      path,
+      state({
+        best: ["x-image", "y"],
+        plenty: ["y", "x-image"],
+        ranked: true,
+        verdicts: { "x-image": usable(), y: usable() },
+      }),
+    );
+    fake.queue("GET", LIST, listOf(["x-image", "y"]));
+    const s = await ensureChecked(config(fake, path));
+    assert.deepEqual([s.best, s.plenty, Object.keys(s.verdicts)], [["y"], ["y"], ["y"]]);
+  });
+});
+
+test("a check tells which model it tests, of how many, and that it asks for the order", async () => {
+  await withServer(async (fake) => {
+    fake.queue("GET", LIST, listOf(["x", "y"]));
+    fake.queue("POST", PATH, word("x"));
+    fake.queue("POST", PATH, word("y"));
+    const seen = [];
+    await ensureChecked(config(fake, statePath()), (step) => seen.push(step));
+    assert.deepEqual(seen, [
+      { check: true, number: 1, total: 3, message: "first a check of the models: testing x" },
+      { check: true, number: 2, total: 3, message: "first a check of the models: testing y" },
+      { check: true, number: 3, total: 3, message: "first a check of the models: asking for their order" },
+    ]);
+  });
+});
+
 test("a check tests new and undecided models, and refused or alias ones older than 30 days, in list order", async () => {
   await withServer(async (fake) => {
     const path = statePath();

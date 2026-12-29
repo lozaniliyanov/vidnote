@@ -34,15 +34,19 @@ function notesFolder() {
   return config.notesFolder;
 }
 
-// MCP allows progress messages only to a client that sent a progress token.
+// MCP allows progress messages only to a client that sent a progress token, and the number must grow with each message:
+// the attempts count on from the steps of a model check.
 function progress({ mcpReq }) {
   const token = mcpReq._meta?.progressToken;
   if (token === undefined) return () => {};
-  return ({ model, number, total }) => {
+  let checked = 0;
+  return ({ check = false, model, number, total, message = `trying ${model}` }) => {
+    const before = check ? 0 : checked;
+    if (check) checked = number;
     mcpReq
       .notify({
         method: "notifications/progress",
-        params: { progressToken: token, progress: number, total, message: `trying ${model}` },
+        params: { progressToken: token, progress: before + number, total: before + total, message },
       })
       .catch((error) => log(`a progress message was not sent: ${error.message}`));
   };

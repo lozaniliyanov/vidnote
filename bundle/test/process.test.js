@@ -160,6 +160,38 @@ test("the server, started as the manifest says, absorbs a link with progress and
   );
 });
 
+test("the progress of a first call counts on from the model check to the attempts", async () => {
+  await flow(
+    async (ctx) => {
+      ctx.gemini.queue("GET", "/v1beta/models", {
+        body: { models: [{ name: "models/m", supportedGenerationMethods: ["generateContent"] }] },
+      });
+      ctx.gemini.queue("POST", INTERACTIONS, answer("m", "PELICAN"));
+      ctx.gemini.queue("POST", INTERACTIONS, answer("m", "A screen."));
+      const server = launch(
+        { gemini_api_key: KEY, notes_folder: ctx.folder },
+        { HOME: ctx.home, USERPROFILE: ctx.home, VIDNOTE_GEMINI_BASE_URL: ctx.gemini.baseUrl },
+      );
+      try {
+        await server.open();
+        const called = await server.call("look", { source: LINK, from: 0, to: 5 }, { progressToken: "p" });
+        assert.equal(called.isError, undefined, JSON.stringify(called));
+        const progress = server.lines
+          .map((l) => JSON.parse(l))
+          .filter((m) => m.method === "notifications/progress")
+          .map(({ params: { progress, total, message } }) => [progress, total, message]);
+        assert.deepEqual(progress, [
+          [1, 2, "first a check of the models: testing m"],
+          [2, 2, "trying m"],
+        ]);
+      } finally {
+        await server.end();
+      }
+    },
+    { state: null },
+  );
+});
+
 test("each tool's result meets the output schema that the tool declares", async () => {
   await flow(
     async (ctx) => {

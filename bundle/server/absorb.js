@@ -133,7 +133,7 @@ async function writeAgain(config, call, folder, name, { refuse, fail }, notify) 
   try {
     const old = readHeader((await readSaved(folder, name, fail)).text);
     const about = await describe(config, parsed, source);
-    const models = await chooseModels(config, { again: true, upTo: old?.model, source });
+    const models = await chooseModels(config, { again: true, upTo: old?.model, source }, notify);
     const project = call.project ?? old?.project ?? config.project;
     const checkLength = parsed.kind === "file" ? (seconds) => checkSameVideo(old?.length, seconds, refuse) : undefined;
     return await makeNote(config, { ...call, about, project, models, checkLength }, notify, async (note) => {
@@ -174,7 +174,7 @@ export async function absorb(config, { source, project, order, again = false }, 
     throw refuse(`the note ${name} is already in the notes folder ${folder}`);
   await checkFolder(folder, fail);
   const about = await describe(config, parsed, source);
-  const models = await chooseModels(config, { orderChoice: order, again, source });
+  const models = await chooseModels(config, { orderChoice: order, again, source }, notify);
   return makeNote(config, { ...call, project: project ?? config.project, about, models }, notify, async (note) => {
     if ((await save(writeNote, folder, name, note.text, fail)) === "written") return { file_name: name, ...note };
     // The name was taken during the call. For a link, the note there is about the same video, so it is returned.

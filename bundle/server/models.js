@@ -37,6 +37,10 @@ export function againOrder(state, name) {
   return at < 0 ? [...state.best] : state.best.slice(0, at);
 }
 
+// Models that make pictures, speech or music, or that only write down speech. Google's list has no field that says so,
+// only the name.
+const OTHER_WORK = /(^|-)(image|banana|tts|transcribe|lyria)(-|$)/;
+
 // Previews and the moving `-latest` names are left out: they can change or go at any time.
 function testable(model) {
   return (
@@ -138,7 +142,7 @@ async function askOrders(config, best, asked) {
   return result.ok ? readOrders(result.text, asked) : null;
 }
 
-async function check(config, state) {
+async function check(config, state, notify) {
   const list = await listModels(config);
   if (!list.ok) {
     // The stored order can still work, so the call goes on with it.
@@ -146,11 +150,16 @@ async function check(config, state) {
     return state;
   }
   const listedAt = config.now();
-  const listed = list.models.map((m) => m.name);
+  const candidates = list.models.filter((m) => !OTHER_WORK.test(m.name));
+  const listed = candidates.map((m) => m.name);
   const verdicts = Object.fromEntries(Object.entries(state.verdicts).filter(([n]) => listed.includes(n)));
-  const toTest = list.models.filter((m) => testable(m) && stale(verdicts[m.name], listedAt)).map((m) => m.name);
+  const toTest = candidates.filter((m) => testable(m) && stale(verdicts[m.name], listedAt)).map((m) => m.name);
   let current = { ...state, verdicts };
-  for (const name of toTest) {
+  // One step for each test, and one for the order.
+  const step = (number, what) =>
+    notify({ check: true, number, total: toTest.length + 1, message: `first a check of the models: ${what}` });
+  for (const [index, name] of toTest.entries()) {
+    step(index + 1, `testing ${name}`);
     const verdict = verdictOf(name, await testCall(config, name));
     verdicts[name] = { verdict, at: config.now().toISOString() };
     // Each verdict is written as it comes, so a check that a restart cuts goes on with the models that are left.
@@ -163,6 +172,7 @@ async function check(config, state) {
   if (asked.length === 0) {
     log(config, "model check: no usable model, the last orders stay");
   } else if (!(ranked && sameSet(asked, state.best))) {
+    if (asked.length > 1) step(toTest.length + 1, "asking for their order");
     const answered = asked.length === 1 ? { best: asked, plenty: asked } : await askOrders(config, state.best, asked);
     best = answered ? [...answered.best] : [...asked];
     plenty = answered ? [...answered.plenty] : [...asked];
@@ -179,11 +189,12 @@ async function check(config, state) {
 let running = null;
 
 // Gives the state, after a new model check when the last good one is 24 hours old or more.
-export async function ensureChecked(config) {
+// `notify` gets each step of the check that this call runs.
+export async function ensureChecked(config, notify = () => {}) {
   while (running !== null) await running.catch(() => {});
   const state = read(config);
   if (state.checked_at !== null && config.now().getTime() < Date.parse(state.checked_at) + EVERY_MS) return state;
-  running = check(config, state);
+  running = check(config, state, notify);
   try {
     return await running;
   } finally {

@@ -75,10 +75,10 @@ function countsVideo(usage) {
 // Gives the models of a call as `{order, best}`: `order` as they are asked, `best` the best order. With `again`, only the
 // models above `upTo` in the best order are asked. It comes before the upload of a file, so that a call that no model can
 // answer uploads nothing.
-export async function chooseModels(config, { orderChoice, again = false, upTo, source }) {
+export async function chooseModels(config, { orderChoice, again = false, upTo, source }, notify) {
   let state;
   try {
-    state = await ensureChecked(config);
+    state = await ensureChecked(config, notify);
   } catch (error) {
     if (error instanceof StateFault)
       throw new Failure({ step: "gemini", source, detail: detail(error.message, config.key) });

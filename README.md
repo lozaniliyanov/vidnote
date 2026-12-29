@@ -82,8 +82,13 @@ minutes or more, Gemini sees one picture every 4 seconds: something shown for a 
 
 ## Which model answers
 
-vidnote tests which Gemini models your key can use and asks Gemini to rank them by the quality of their notes. It then
-asks the first model of that ranking. If that model is busy or its free calls for the day are spent, the next one
+Before the first video, vidnote finds out which Gemini models your key can use: it sends each one a clip of one second,
+one after the other. That can take several minutes, at most one minute for each model, and your app can show which model
+is being tested. Models that make pictures, speech or music are left out. Later it tests only new models, those that gave
+no clear answer and, after 30 days, those that it refused, at most once a day. These calls count against your free calls
+of the day, and on a paid key they cost money like any other call.
+
+vidnote then asks Gemini to rank the models by the quality of their notes, and it asks the first model of that ranking. If that model is busy or its free calls for the day are spent, the next one
 answers, and Claude tells you which model wrote your note and why.
 
 When a lesser model wrote the note, say "absorb it again" later. vidnote asks only the models ranked above the one that
