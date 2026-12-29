@@ -277,6 +277,8 @@ test("a whole answer inside one code fence is the note without that fence", () =
     ["a language", `\`\`\`markdown\n${inner}\n\`\`\`\n`],
     ["tildes", `~~~\n${inner}\n~~~`],
     ["a longer fence and blank lines around it", `\n\n\`\`\`\`md\n${inner}\n\`\`\`\`\n\n`],
+    ["a sentence before it", `Here is the note:\n\n\`\`\`markdown\n${inner}\n\`\`\``],
+    ["a sentence on each side", `Here is the note:\n\`\`\`\n${inner}\n\`\`\`\n\nThat is all.\n`],
     ["CRLF", `\`\`\`markdown\n${inner}\n\`\`\``.replaceAll("\n", "\r\n")],
   ];
   for (const [what, body] of rows) assert.equal(checkBody(body, "src"), inner, what);

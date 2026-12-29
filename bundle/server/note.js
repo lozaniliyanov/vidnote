@@ -112,8 +112,9 @@ function firstFault(lines) {
   return null;
 }
 
-// A model can put its whole answer in one code fence. Gives the text inside it, or null when there is no such fence.
-const unfenced = (body) => /^\s*(`{3,}|~{3,})[^\n`]*\n([\s\S]*)\n\1\s*$/.exec(body)?.[2] ?? null;
+// A model can put the note in one code fence, also with a sentence before or after it. Gives the text inside it, or null
+// when there is no such fence.
+const unfenced = (body) => /^(`{3,}|~{3,})[^\n`]*\n(\s*## Summary[ \t]*\n[\s\S]*)\n\1[ \t]*$/m.exec(body)?.[2] ?? null;
 
 // Gives the body with LF line ends and without one final newline.
 export function checkBody(text, source) {
