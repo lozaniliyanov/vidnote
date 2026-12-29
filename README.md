@@ -141,6 +141,10 @@ of your notes are never in them.
   only Paid Services when making API Clients available to users in the European Economic Area, Switzerland, or the United
   Kingdom."
 
+## Thanks
+
+To [Claude Video](https://github.com/bradautomates/claude-video) (MIT): two phrases of the prompt for a note come from it.
+
 ## Licence
 
 MIT. See `LICENSE`. The licences of the libraries in the pack stand beside their code and in
