@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { callModels, listModels } from "./gemini.js";
 import { readState, writeState } from "./state.js";
 import { mask } from "./mask.js";
+import { stopIfCancelled } from "./http.js";
 import { isObject, parseJson } from "./util.js";
 
 const ORDER_NAMES = ["best", "plenty"];
@@ -192,6 +193,7 @@ let running = null;
 // `notify` gets each step of the check that this call runs.
 export async function ensureChecked(config, notify = () => {}) {
   while (running !== null) await running.catch(() => {});
+  stopIfCancelled(config.signal);
   const state = read(config);
   if (state.checked_at !== null && config.now().getTime() < Date.parse(state.checked_at) + EVERY_MS) return state;
   running = check(config, state, notify);

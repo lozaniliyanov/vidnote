@@ -26,6 +26,18 @@ export class ConnectionLost extends Error {
   }
 }
 
+// The user cancelled the call, or the client went away. No caller takes it for a failure of a model.
+export class Cancelled extends Error {
+  constructor() {
+    super("the call was cancelled");
+    this.name = "Cancelled";
+  }
+}
+
+export function stopIfCancelled(signal) {
+  if (signal?.aborted) throw new Cancelled();
+}
+
 function parse(text) {
   try {
     return new URL(text);
@@ -48,8 +60,10 @@ export function isAllowed(url, allowedBases) {
   });
 }
 
-export function request({ method, url, headers = {}, body, limitMs }, allowedBases) {
+// `signal` is that of the tool call: when it aborts, the request ends.
+export function request({ method, url, headers = {}, body, limitMs, signal }, allowedBases) {
   if (!isAllowed(url, allowedBases)) return Promise.reject(new AddressRefused(url));
+  if (signal?.aborted) return Promise.reject(new Cancelled());
   const u = new URL(url);
   const client = u.protocol === "https:" ? https : http;
   const payload = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body, "utf8");
@@ -62,6 +76,7 @@ export function request({ method, url, headers = {}, body, limitMs }, allowedBas
       if (done) return;
       done = true;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
       fn(value);
     };
     // agent false: one connection per request, none kept open after it.
@@ -78,6 +93,11 @@ export function request({ method, url, headers = {}, body, limitMs }, allowedBas
       finish(reject, new RequestTimeout(limitMs));
       req.destroy();
     }, limitMs);
+    const cancel = () => {
+      finish(reject, new Cancelled());
+      req.destroy();
+    };
+    signal?.addEventListener("abort", cancel);
     req.on("error", (e) => finish(reject, new ConnectionLost(e.message)));
     if (payload !== undefined) req.write(payload);
     req.end();

@@ -10,9 +10,10 @@ const PUBLISHED = /itemprop="datePublished"\s+content="([^"]*)"/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const get = (config, path) =>
-  request({ method: "GET", url: config.youtubeBaseUrl + path, limitMs: config.limits.youtubeMs }, [
-    config.youtubeBaseUrl,
-  ]);
+  request(
+    { method: "GET", url: config.youtubeBaseUrl + path, limitMs: config.limits.youtubeMs, signal: config.signal },
+    [config.youtubeBaseUrl],
+  );
 
 // The page gives the length as `PT<h>H<m>M<s>S`. Null when it is missing, unreadable or 0.
 export function readLength(page) {

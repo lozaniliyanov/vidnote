@@ -142,9 +142,8 @@ export function localTime(date) {
 const headersOf = (key) => ({ "x-goog-api-key": key, "content-type": "application/json" });
 
 function send(config, method, path, limitMs, body) {
-  return request({ method, url: config.geminiBaseUrl + path, headers: headersOf(config.key), body, limitMs }, [
-    config.geminiBaseUrl,
-  ]);
+  const { geminiBaseUrl: base, key, signal } = config;
+  return request({ method, url: base + path, headers: headersOf(key), body, limitMs, signal }, [base]);
 }
 
 // Asks one model. `next` says whether another model may do better; when not, `end` holds the failure of the whole call.

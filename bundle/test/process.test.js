@@ -4,13 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/server";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
-import { ID, INTERACTIONS, KEY, LINK, OEMBED, WATCH, answer, flow, freshState } from "./flow.js";
+import { FILE_NAME, ID, INTERACTIONS, KEY, LINK, OEMBED, WATCH, answer, flow, freshState } from "./flow.js";
 
 const bundle = dirname(dirname(fileURLToPath(import.meta.url)));
 const manifest = JSON.parse(readFileSync(join(bundle, "manifest.json"), "utf8"));
@@ -93,7 +94,14 @@ function launch(settings, extraEnv) {
   };
   const call = (name, args, meta) => ask("tools/call", { name, arguments: args, _meta: meta });
   const listTools = async () => (await ask("tools/list", {})).tools;
-  return { child, open, call, listTools, end, lines, stderr: () => err, rest: () => out };
+  // A tool call whose answer is not waited for. Gives its id.
+  const start = (name, args) => {
+    id += 1;
+    send({ id, method: "tools/call", params: { name, arguments: args } });
+    return id;
+  };
+  const cancel = (requestId) => send({ method: "notifications/cancelled", params: { requestId } });
+  return { child, open, call, start, cancel, listTools, end, lines, stderr: () => err, rest: () => out };
 }
 
 // A temporary home folder, so that no test reads the state or the notes of the person who runs it.
@@ -267,6 +275,53 @@ test("each tool's result meets the output schema that the tool declares", async 
     },
     { state: freshState({ checked_at: new Date().toISOString() }) },
   );
+});
+
+// Starts the server on the fake services of `ctx`.
+const launchOn = (ctx) =>
+  launch(
+    { gemini_api_key: KEY, notes_folder: ctx.folder },
+    {
+      HOME: ctx.home,
+      USERPROFILE: ctx.home,
+      VIDNOTE_GEMINI_BASE_URL: ctx.gemini.baseUrl,
+      VIDNOTE_YOUTUBE_BASE_URL: ctx.youtube.baseUrl,
+    },
+  );
+const CHECKED = () => ({ state: freshState({ checked_at: new Date().toISOString() }) });
+const DELETE = `/v1beta/${FILE_NAME}`;
+
+// Waits until `done` gives true, at most 5 s.
+async function until(done, what) {
+  for (let i = 0; i < 250; i++) {
+    if (done()) return;
+    await sleep(20);
+  }
+  assert.fail(`did not happen within 5 s: ${what}`);
+}
+
+test("a cancelled absorb asks no other model, writes no note and deletes the copy at Google", async () => {
+  await flow(async (ctx) => {
+    ctx.queueUpload({ chunks: 1 });
+    // The first model fails after the cancel, and the next one would answer.
+    ctx.gemini.queue("POST", INTERACTIONS, { delayMs: 600, status: 503, body: "" });
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-b"));
+    const server = launchOn(ctx);
+    try {
+      await server.open();
+      const id = server.start("absorb", { source: ctx.videoFile() });
+      await until(() => ctx.sent().length === 1, "the first model is asked");
+      server.cancel(id);
+      await until(() => ctx.gemini.requestsFor("DELETE", DELETE).length === 1, "the copy is deleted");
+      await sleep(800);
+      assert.equal(ctx.sent().length, 1);
+      assert.equal(existsSync(ctx.folder), false);
+      // The server still answers.
+      assert.equal((await server.call("search_notes", { query: "x" })).isError, undefined);
+    } finally {
+      await server.end();
+    }
+  }, CHECKED());
 });
 
 test("the process searches and reads the notes folder of the setting", async () => {

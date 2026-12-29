@@ -18,6 +18,7 @@ import { readOembed, readWatchPage } from "./youtube.js";
 import { ask, chooseModels, linkItem, readPrompt, readSource, requireSettings, withUpload } from "./call.js";
 import { answeredText } from "./gemini.js";
 import { detail } from "./mask.js";
+import { stopIfCancelled } from "./http.js";
 import { localDate, whyUnreachable } from "./util.js";
 
 // Makes the handler for a failed read of `what`.
@@ -105,6 +106,7 @@ async function makeNote(config, { source, parsed, now, about, project, models, c
     const parts = [{ type: "text", text: readPrompt("absorb.md") }, video];
     const options = { models, parts, source, keepProviderText: true, notify };
     const { text: answer, model, attempts, notice } = await ask(config, options);
+    stopIfCancelled(config.signal);
     try {
       const body = checkBody(answer, source);
       const text = noteText(header({ ...about, lengthSeconds, absorbed: localDate(now), project, model }), body);

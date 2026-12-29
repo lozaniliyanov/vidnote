@@ -52,9 +52,12 @@ function progress({ mcpReq }) {
   };
 }
 
+// The settings with the signal of one call, which aborts when the user cancels it or the client goes away.
+const forCall = ({ mcpReq }) => ({ ...config, signal: mcpReq.signal });
+
 const handlers = {
-  absorb: async (args, context) => absorb(config, args, progress(context)),
-  look: async (args, context) => look(config, args, progress(context)),
+  absorb: async (args, context) => absorb(forCall(context), args, progress(context)),
+  look: async (args, context) => look(forCall(context), args, progress(context)),
   search_notes: async ({ query, limit }) => ({ notes: await searchNotes(notesFolder(), query, limit) }),
   read_note: async ({ file_name }) => readNote(notesFolder(), file_name),
 };

@@ -439,6 +439,27 @@ test("two calls at once make one check", async () => {
   });
 });
 
+test("a cancelled check keeps its verdicts, and a call that waited for it tests the models that are left", async () => {
+  await withServer(async (fake) => {
+    const path = statePath();
+    const controller = new AbortController();
+    fake.queue("GET", LIST, listOf(["x", "y"]));
+    fake.queue("POST", PATH, word("x"));
+    fake.queue("POST", PATH, () => {
+      controller.abort();
+      return { delayMs: 200, body: answer("y", "PELICAN") };
+    });
+    fake.queue("GET", LIST, listOf(["x", "y"]));
+    fake.queue("POST", PATH, word("y"));
+    fake.queue("POST", PATH, { body: answer("x", '{"best": ["x", "y"], "plenty": ["y", "x"]}') });
+    const first = ensureChecked({ ...config(fake, path), signal: controller.signal });
+    const second = ensureChecked(config(fake, path));
+    await assert.rejects(first);
+    assert.deepEqual((await second).best, ["x", "y"]);
+    assert.deepEqual(models(fake).slice(0, 3), ["x", "y", "y"]);
+  });
+});
+
 test("a state file that cannot be read or written fails at step gemini and names the file", async (t) => {
   await withServer(async (fake) => {
     const broken = statePath();

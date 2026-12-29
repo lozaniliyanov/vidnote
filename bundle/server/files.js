@@ -4,7 +4,7 @@ import { open, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
-import { AddressRefused, RequestTimeout, request } from "./http.js";
+import { AddressRefused, RequestTimeout, request, stopIfCancelled } from "./http.js";
 import { readError, withCode } from "./gemini.js";
 import { detail, mask } from "./mask.js";
 import { Failure } from "./failure.js";
@@ -36,8 +36,8 @@ function readLength(file) {
 export async function uploadFile(config, file, source) {
   const fail = (why) => failure(config, source, why);
   const base = config.geminiBaseUrl;
-  const send = (url, headers, body) =>
-    request({ method: "POST", url, headers, body, limitMs: config.limits.uploadRequestMs }, [base]);
+  const send = (url, headers, body, signal = config.signal) =>
+    request({ method: "POST", url, headers, body, limitMs: config.limits.uploadRequestMs, signal }, [base]);
   // The file was checked before, but another program can delete or lock it at any time.
   const unreadable = (error) => {
     throw fail(`the file cannot be read (${error.code ?? error.message}): ${file.path}`);
@@ -77,11 +77,14 @@ export async function uploadFile(config, file, source) {
       const { bytesRead } = await handle.read(chunk, 0, length, offset).catch(unreadable);
       if (bytesRead !== length) throw fail(`the file ${file.path} changed while it was read`);
       const final = offset + length >= size;
+      stopIfCancelled(config.signal);
       try {
+        // A cancel does not cut the last chunk: only its answer names the copy, which the caller must delete.
         last = await send(
           url,
           { "x-goog-upload-command": final ? "upload, finalize" : "upload", "x-goog-upload-offset": String(offset) },
           chunk,
+          final ? null : config.signal,
         );
       } catch (error) {
         if (error instanceof AddressRefused) throw fail(`the upload address that Google gave is not under ${base}`);
@@ -114,7 +117,7 @@ export async function waitActive(config, uploaded, source) {
     if (state === "FAILED") throw fail(`Google reports the file ${uploaded.name} FAILED`);
     const left = activeWaitMs - (performance.now() - started);
     if (left <= 0) throw tooLong();
-    await sleep(Math.min(activePollMs, left));
+    await sleep(Math.min(activePollMs, left), undefined, { signal: config.signal });
     const limitMs = Math.max(1, Math.ceil(activeWaitMs - (performance.now() - started)));
     let response;
     try {
@@ -124,6 +127,7 @@ export async function waitActive(config, uploaded, source) {
           url: `${config.geminiBaseUrl}/v1beta/${uploaded.name}`,
           headers: { "x-goog-api-key": config.key },
           limitMs,
+          signal: config.signal,
         },
         [config.geminiBaseUrl],
       );
@@ -141,7 +145,7 @@ export async function waitActive(config, uploaded, source) {
   return { uri, lengthSeconds };
 }
 
-// A failed delete is only logged: Google removes the copy by itself after 48 hours.
+// It runs also after a cancel, so it takes no signal. A failed delete is only logged: Google removes the copy by itself after 48 hours.
 export async function deleteUpload(config, name) {
   let why;
   try {

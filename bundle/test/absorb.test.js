@@ -362,6 +362,75 @@ test("a file is uploaded in chunks, waited for, sent by its URI, then deleted at
   });
 });
 
+test("a cancel at any step stops the call: no request but the delete follows, and no note is written", async () => {
+  const cancelled = (ctx) => {
+    const controller = new AbortController();
+    const at = (method, path, answer) =>
+      ctx.gemini.queue(method, path, () => {
+        controller.abort();
+        return { delayMs: 200, ...answer };
+      });
+    return { at, config: ctx.config({ signal: controller.signal }), controller };
+  };
+  // Each row queues the answers and gives the requests that the server may get.
+  const uploaded = { body: { file: { name: FILE_NAME, uri: FILE_URI, state: "ACTIVE" } } };
+  const start = (ctx) => ({ headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` } });
+  const rows = [
+    ["at the start of the upload", (ctx, at) => at("POST", UPLOAD, start(ctx)), 1, 0],
+    [
+      "at a chunk",
+      (ctx, at) => {
+        ctx.gemini.queue("POST", UPLOAD, start(ctx));
+        at("POST", UPLOAD, {});
+      },
+      2,
+      0,
+    ],
+    [
+      // Google has the whole file by then, and only its answer gives the name to delete.
+      "at the last chunk",
+      (ctx, at) => {
+        ctx.gemini.queue("POST", UPLOAD, start(ctx));
+        ctx.gemini.queue("POST", UPLOAD, {});
+        ctx.gemini.queue("POST", UPLOAD, {});
+        at("POST", UPLOAD, uploaded);
+      },
+      4,
+      1,
+    ],
+    [
+      "at the wait for the file",
+      (ctx, at) => {
+        ctx.queueUpload({ state: "PROCESSING", remove: null });
+        at("GET", `/v1beta/${FILE_NAME}`, { body: { state: "ACTIVE", uri: FILE_URI } });
+      },
+      4,
+      1,
+    ],
+  ];
+  for (const [what, queue, uploads, deletes] of rows) {
+    await flow(async (ctx) => {
+      const { at, config } = cancelled(ctx);
+      queue(ctx, at);
+      ctx.gemini.queue("DELETE", `/v1beta/${FILE_NAME}`, { body: {} });
+      await assert.rejects(absorb(config, { source: ctx.videoFile() }, noop), undefined, what);
+      assert.equal(ctx.gemini.requestsFor("POST", UPLOAD).length, uploads, what);
+      assert.equal(ctx.gemini.requestsFor("DELETE", `/v1beta/${FILE_NAME}`).length, deletes, what);
+      assert.equal(ctx.sent().length, 0, what);
+      assert.equal(listing(ctx.folder), null, what);
+    });
+  }
+  // The answer is there, and the note is not written yet.
+  await flow(async (ctx) => {
+    const { config, controller } = cancelled(ctx);
+    ctx.queueLink();
+    ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a"));
+    const log = (text) => text.startsWith("attempt ") && controller.abort();
+    await assert.rejects(absorb({ ...config, log }, { source: LINK }, noop));
+    assert.equal(listing(ctx.folder), null);
+  });
+});
+
 test("the uploaded copy is deleted after a failed Gemini call too", async () => {
   await flow(async (ctx) => {
     ctx.queueUpload();
