@@ -45,17 +45,16 @@ function setValue(env, name) {
   return raw;
 }
 
+const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"];
+
+// Only a test sets these addresses, to a fake server on this computer. Any other host is refused, because the Gemini one
+// gets the key with every request.
 function baseUrl(env, name, fallback) {
   const raw = setValue(env, name);
   if (raw === null) return fallback;
-  let url;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    throw new Error(`${name} must be an http or https address, got "${raw}"`);
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error(`${name} must be an http or https address, got "${raw}"`);
+  const url = URL.canParse(raw.trim()) ? new URL(raw.trim()) : null;
+  if (!["http:", "https:"].includes(url?.protocol) || !LOOPBACK.includes(url.hostname)) {
+    throw new Error(`${name} must be an http or https address of this computer, got "${raw}"`);
   }
   return raw.trim().replace(/\/+$/, "");
 }

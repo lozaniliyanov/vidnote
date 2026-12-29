@@ -95,7 +95,16 @@ test("the project is the name of the git top folder at or above the session's fo
   }
 });
 
-test("the two base URLs default, are read as given, and throw naming their variable when not http or https", () => {
+// The key goes to the Gemini address with every request.
+const ELSEWHERE = [
+  "https://example.com",
+  "http://192.168.1.20:4010",
+  "http://127.0.0.1@example.com",
+  "http://localhost.example.com",
+  "https://generativelanguage.googleapis.com",
+];
+
+test("the two base URLs default, take an address of this computer only, and throw naming their variable for another", () => {
   const d = readConfig({}, HOME);
   assert.equal(d.geminiBaseUrl, "https://generativelanguage.googleapis.com");
   assert.equal(d.youtubeBaseUrl, "https://www.youtube.com");
@@ -105,7 +114,9 @@ test("the two base URLs default, are read as given, and throw naming their varia
   );
   assert.equal(g.geminiBaseUrl, "http://127.0.0.1:4010");
   assert.equal(g.youtubeBaseUrl, "http://127.0.0.1:4011");
-  for (const bad of ["ftp://127.0.0.1", "127.0.0.1:4010", "file:///etc", "not a url"]) {
+  for (const local of ["http://localhost:4010", "http://[::1]:4010"])
+    assert.equal(readConfig({ [ENV.geminiBaseUrl]: local }, HOME).geminiBaseUrl, local);
+  for (const bad of ["ftp://127.0.0.1", "127.0.0.1:4010", "file:///etc", "not a url", ...ELSEWHERE]) {
     assert.throws(() => readConfig({ [ENV.geminiBaseUrl]: bad }, HOME), /VIDNOTE_GEMINI_BASE_URL/, bad);
     assert.throws(() => readConfig({ [ENV.youtubeBaseUrl]: bad }, HOME), /VIDNOTE_YOUTUBE_BASE_URL/, bad);
   }
