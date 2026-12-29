@@ -87,7 +87,9 @@ test("the next model is taken after each failure that moves on", async () => {
   const rows = [
     ["503", fixture("gemini-503-busy.json"), "busy"],
     ["500", { status: 500, body: error("internal", "x") }, "busy"],
+    ["502", { status: 502, body: "<html>bad gateway" }, "busy"],
     ["504", { status: 504, body: "gateway" }, "busy"],
+    ["a 5xx that no list names", { status: 529, body: "" }, "busy"],
     ["408", { status: 408, body: "" }, "busy"],
     ["a lost connection", { drop: true }, "busy"],
     ["404", { status: 404, ...fixture("gemini-404.json") }, "gone"],
@@ -178,9 +180,10 @@ test("the call ends with no other model after an unknown status, or a 403 whose 
       { status: 403, body: error("permission_denied", "no") },
       { status: 500, body: "" },
       /gemini-a: 403 refused, the key check answered 500/,
+      "busy",
     ],
   ];
-  for (const [what, first, probe, detail] of rows) {
+  for (const [what, first, probe, detail, kind = "item"] of rows) {
     await withServer(async (fake) => {
       fake.queue("POST", PATH, first);
       fake.queue("POST", PATH, { body: answer("gemini-b") });
@@ -192,7 +195,7 @@ test("the call ends with no other model after an unknown status, or a 403 whose 
       assert.equal(fake.requestsFor("POST", PATH).length, 1, what);
       assert.deepEqual(
         r.attempts.map((a) => [a.model, a.kind]),
-        [["gemini-a", "item"]],
+        [["gemini-a", kind]],
         what,
       );
       if (probe) assert.equal(fake.requestsFor("GET", "/v1beta/models")[0].headers["x-goog-api-key"], KEY, what);

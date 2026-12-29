@@ -8,7 +8,8 @@ const INTERACTIONS = "/v1beta/interactions";
 const MODELS = "/v1beta/models";
 // The largest page size: one page holds all names today.
 const MODELS_PAGE = "/v1beta/models?pageSize=1000";
-const NEXT_MODEL_STATUSES = new Set([404, 408, 500, 503, 504]);
+// A fault of the moment on the way to the model or in it, whatever its 5xx status is: a later call can pass.
+const isBusy = (status) => status === 408 || (status >= 500 && status < 600);
 // The code when Google blocks an answer that repeats known text. The cause is the model's answer, not the request, so
 // another model may still answer.
 const RECITATION = "recitation";
@@ -208,7 +209,7 @@ async function attempt(config, model, body, limitMs, keepProviderText) {
   const text = kept(error.message);
   if (status === 429) return { failed: limit(error, statusText, text), next: true };
   if (status === 404) return { failed: made("gone", statusText, text), next: true };
-  if (NEXT_MODEL_STATUSES.has(status)) return { failed: busy(statusText, text), next: true };
+  if (isBusy(status)) return { failed: busy(statusText, text), next: true };
   if (status === 401 || status === 403 || (status === 400 && error.apiKeyInvalid)) {
     return keyCheck(config, model, status, statusText, text, limitMs, made, line);
   }
@@ -248,8 +249,9 @@ async function keyCheck(config, model, status, statusText, text, limitMs, made, 
     else if (e instanceof ConnectionLost) checkStatus = "connection failed";
     else throw e;
   }
+  // The cause stays unknown, so the kind says nothing lasting about the model.
   const end = detail(`${model}: ${status} refused, the key check answered ${checkStatus}`, config.key);
-  return { failed: made("item", statusText, text), next: false, end: { step: "gemini", detail: end } };
+  return { failed: made("busy", statusText, text), next: false, end: { step: "gemini", detail: end } };
 }
 
 // Gives `{ok: true, text, model, usage, asked, seconds, attempts}`, or `{ok: false, step, detail, attempts}` with step
