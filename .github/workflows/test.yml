@@ -1,5 +1,4 @@
-# Each push runs the suite of the server on Linux: the Home PC runs it on Windows by hand. The suite calls no real
-# service: a fake server answers for Google and YouTube.
+# Each push runs the suite of the server. It calls no real service: a fake server answers for Google and YouTube.
 name: test
 
 on: push
@@ -9,7 +8,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     defaults:
       run:
