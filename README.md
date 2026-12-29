@@ -141,4 +141,5 @@ of your notes are never in them.
 
 ## Licence
 
-MIT. See `LICENSE`.
+MIT. See `LICENSE`. The licences of the libraries in the pack stand beside their code and in
+`bundle/THIRD-PARTY-NOTICES.md`.

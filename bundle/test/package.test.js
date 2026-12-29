@@ -96,6 +96,23 @@ test("the pack holds every package that the server uses, and none that only the 
   assert.deepEqual(packed.sort(), used.sort());
 });
 
+test("the notices name each library that a packed library holds in its own files, with its version", () => {
+  const { packages } = readJson("bundle/package-lock.json");
+  const held = new Set();
+  for (const path of Object.keys(packages).filter((p) => p !== "" && !packages[p].dev))
+    for (const file of filesUnder(join(BUNDLE, path)).filter((f) => /\.[cm]?js$/.test(f)))
+      // The build of the MCP library writes this path above the code of each library that it takes in.
+      for (const [, name, version] of readFileSync(file, "utf8").matchAll(/\.pnpm\/(@?[^@/\s]+)@([^/_\s]+)[^/\s]*\//g))
+        held.add(`${name.replace("+", "/")} ${version}`);
+  assert.ok(held.size > 0, "no library is found inside another");
+  const named = [
+    ...packFile("THIRD-PARTY-NOTICES.md")
+      .toString("utf8")
+      .matchAll(/^## (.+)$/gm),
+  ].map((m) => m[1]);
+  assert.deepEqual(named.sort(), [...held].sort());
+});
+
 test("the packed bundle equals the source, and holds the licence of the repository and no test folder", () => {
   const entries = packEntries();
   assert.deepEqual(
@@ -111,7 +128,12 @@ test("the packed bundle equals the source, and holds the licence of the reposito
     const packed = files.filter((e) => e.startsWith(`${dir}/`)).sort();
     assert.deepEqual(packed, source, `the files of ${dir}/ in the pack and in the source differ`);
   }
-  const compared = [...files.filter((e) => /^(server|prompts|assets)\//.test(e)), "manifest.json", "LICENSE"];
+  const compared = [
+    ...files.filter((e) => /^(server|prompts|assets)\//.test(e)),
+    "manifest.json",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+  ];
   for (const name of compared) {
     assert.ok(files.includes(name), `the pack lacks ${name}`);
     assert.ok(packFile(name).equals(readFileSync(join(BUNDLE, name))), `${name} in the pack differs from the source`);
