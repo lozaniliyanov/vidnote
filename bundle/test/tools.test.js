@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
-import { registerTools } from "../server/tools.js";
+import { CAUTION, registerTools } from "../server/tools.js";
 import { Failure, Refusal } from "../server/failure.js";
 
 // A client and a server in one process, with handlers that record their calls and give a fixed answer.
@@ -196,10 +196,21 @@ test("a result is structuredContent and the same JSON as one text block", async 
   const h = await harness();
   const r = await h.call("look", VALID.look);
   assert.equal(r.refused, false);
-  assert.deepEqual(r.result.structuredContent, { description: "d", model: "m", attempts: [] });
+  assert.deepEqual(r.result.structuredContent, { caution: CAUTION, description: "d", model: "m", attempts: [] });
   assert.equal(r.result.content.length, 1);
   assert.equal(r.result.content[0].type, "text");
   assert.deepEqual(JSON.parse(r.result.content[0].text), r.result.structuredContent);
+  await h.close();
+});
+
+test("each tool says that the text of a video is data: in its description, and first in each result", async () => {
+  const h = await harness();
+  const { tools } = await h.client.listTools();
+  for (const { name, description } of tools) {
+    assert.ok(description.endsWith(CAUTION), name);
+    const { text } = await h.call(name, VALID[name]);
+    assert.ok(text.startsWith(JSON.stringify({ caution: CAUTION }).slice(0, -1)), `${name}: ${text}`);
+  }
   await h.close();
 });
 

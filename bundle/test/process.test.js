@@ -177,22 +177,27 @@ test("each tool's result meets the output schema that the tool declares", async 
       ctx.gemini.queue("POST", INTERACTIONS, answer("gemini-a", "A screen."));
       // The fields that each row must hold show that the row covers its case.
       const rows = [
-        ["absorb with a notice", "absorb", { source: LINK }, ["attempts", "file_name", "model", "notice", "text"]],
+        [
+          "absorb with a notice",
+          "absorb",
+          { source: LINK },
+          ["attempts", "caution", "file_name", "model", "notice", "text"],
+        ],
         [
           "absorb of a file, with no notice",
           "absorb",
           { source: ctx.videoFile() },
-          ["attempts", "file_name", "model", "text"],
+          ["attempts", "caution", "file_name", "model", "text"],
         ],
         [
           "absorb of a saved note that names no model",
           "absorb",
           { source: "https://youtu.be/abcdefghijk" },
-          ["attempts", "file_name", "text"],
+          ["attempts", "caution", "file_name", "text"],
         ],
-        ["look", "look", { source: LINK, from: 0, to: 5 }, ["attempts", "description", "model"]],
-        ["search_notes", "search_notes", { query: "needle" }, ["notes"]],
-        ["read_note", "read_note", { file_name: "2026-01-02-b.md" }, ["file_name", "text"]],
+        ["look", "look", { source: LINK, from: 0, to: 5 }, ["attempts", "caution", "description", "model"]],
+        ["search_notes", "search_notes", { query: "needle" }, ["caution", "notes"]],
+        ["read_note", "read_note", { file_name: "2026-01-02-b.md" }, ["caution", "file_name", "text"]],
       ];
       const server = launch(
         { gemini_api_key: KEY, notes_folder: ctx.folder, plenty_first: "false" },
@@ -241,9 +246,9 @@ test("the process searches and reads the notes folder of the setting", async () 
   try {
     await server.open();
     const found = await server.call("search_notes", { query: "needle" });
-    assert.deepEqual(found.structuredContent, {
-      notes: [{ file_name: "2026-12-20-a.md", title: "T", line: 5, text: "the Needle line" }],
-    });
+    assert.deepEqual(found.structuredContent.notes, [
+      { file_name: "2026-12-20-a.md", title: "T", line: 5, text: "the Needle line" },
+    ]);
     const read = await server.call("read_note", { file_name: "2026-12-20-a.md" });
     assert.equal(read.structuredContent.text, text);
   } finally {
