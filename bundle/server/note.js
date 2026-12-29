@@ -109,11 +109,19 @@ function firstFault(lines) {
   return null;
 }
 
+// A model can put its whole answer in one code fence. Gives the text inside it, or null when there is no such fence.
+const unfenced = (body) => /^\s*(`{3,}|~{3,})[^\n`]*\n([\s\S]*)\n\1\s*$/.exec(body)?.[2] ?? null;
+
 // Gives the body with LF line ends and without one final newline.
 export function checkBody(text, source) {
   let body = text.replaceAll("\r\n", "\n");
   if (body.endsWith("\n")) body = body.slice(0, -1);
-  const fault = firstFault(body.split("\n"));
+  let fault = firstFault(body.split("\n"));
+  const inside = fault === null ? null : unfenced(body);
+  if (inside !== null) {
+    body = inside;
+    fault = firstFault(body.split("\n"));
+  }
   if (fault !== null) throw new Failure({ step: "check", source, detail: `the answer is not a note: ${fault}` });
   return body;
 }

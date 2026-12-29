@@ -270,6 +270,23 @@ test("a heading inside a backtick fence or a tilde fence counts as nothing", () 
   checkFails(goodBody.replace("## Names", "~~~\n## Names\n~~~"), /missing heading Names/);
 });
 
+test("a whole answer inside one code fence is the note without that fence", () => {
+  const inner = goodBody.replace("text of Summary", "```bash\n## not a heading\n```").replace(/\n$/, "");
+  const rows = [
+    ["backticks", `\`\`\`\n${inner}\n\`\`\``],
+    ["a language", `\`\`\`markdown\n${inner}\n\`\`\`\n`],
+    ["tildes", `~~~\n${inner}\n~~~`],
+    ["a longer fence and blank lines around it", `\n\n\`\`\`\`md\n${inner}\n\`\`\`\`\n\n`],
+    ["CRLF", `\`\`\`markdown\n${inner}\n\`\`\``.replaceAll("\n", "\r\n")],
+  ];
+  for (const [what, body] of rows) assert.equal(checkBody(body, "src"), inner, what);
+  // A note that starts and ends with a fence of its own keeps both.
+  const own = `\`\`\`\nx\n\`\`\`\n${inner}\n\`\`\`\ny\n\`\`\``;
+  assert.equal(checkBody(own, "src"), own);
+  // The fault inside a fence is the one that is named.
+  checkFails(`\`\`\`\n${without("Names")}\n\`\`\``, /missing heading Names/);
+});
+
 // A README on the screen comes as a fence with fences inside, and the first inner fence closes the outer one. The note of
 // a real video (2026-12-20) had this form.
 test("no line of the exact text is a fault, also a heading of a Markdown file that the video shows", () => {
