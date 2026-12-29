@@ -88,7 +88,8 @@ is being tested. Models that make pictures, speech or music are left out. Later 
 no clear answer and, after 30 days, those that it refused, at most once a day. These calls count against your free calls
 of the day, and on a paid key they cost money like any other call.
 
-vidnote then asks Gemini to rank the models by the quality of their notes, and it asks the first model of that ranking. If that model is busy or its free calls for the day are spent, the next one
+vidnote then asks Gemini to rank the models by the quality of their notes. That ranking is a guess: Gemini knows only the
+names of the models and has not seen their notes. vidnote asks the first model of the ranking. If that model is busy or its free calls for the day are spent, the next one
 answers, and Claude tells you which model wrote your note and why.
 
 When a lesser model wrote the note, say "absorb it again" later. vidnote asks only the models ranked above the one that
