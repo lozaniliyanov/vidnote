@@ -11,7 +11,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/server";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/server/validators/ajv";
-import { FILE_NAME, ID, INTERACTIONS, KEY, LINK, OEMBED, WATCH, answer, flow, freshState } from "./flow.js";
+import { FILE_NAME, ID, INTERACTIONS, UPLOAD, KEY, LINK, OEMBED, WATCH, answer, flow, freshState } from "./flow.js";
 
 const bundle = dirname(dirname(fileURLToPath(import.meta.url)));
 const manifest = JSON.parse(readFileSync(join(bundle, "manifest.json"), "utf8"));
@@ -95,9 +95,9 @@ function launch(settings, extraEnv) {
   const call = (name, args, meta) => ask("tools/call", { name, arguments: args, _meta: meta });
   const listTools = async () => (await ask("tools/list", {})).tools;
   // A tool call whose answer is not waited for. Gives its id.
-  const start = (name, args) => {
+  const start = (name, args, meta) => {
     id += 1;
-    send({ id, method: "tools/call", params: { name, arguments: args } });
+    send({ id, method: "tools/call", params: { name, arguments: args, _meta: meta } });
     return id;
   };
   const cancel = (requestId) => send({ method: "notifications/cancelled", params: { requestId } });
@@ -329,6 +329,7 @@ const NO_SIGNALS = process.platform === "win32" && "Windows ends a process at on
 for (const [what, stop, skip] of [
   ["SIGTERM", (child) => child.kill("SIGTERM"), NO_SIGNALS],
   ["SIGINT", (child) => child.kill("SIGINT"), NO_SIGNALS],
+  ["SIGHUP", (child) => child.kill("SIGHUP"), NO_SIGNALS],
   ["the end of stdin", (child) => child.stdin.end(), false],
 ]) {
   test(`at ${what} the server deletes the copy at Google, then ends`, { skip }, async () => {
@@ -351,6 +352,32 @@ for (const [what, stop, skip] of [
     }, CHECKED());
   });
 }
+
+test("a client that goes away during the last chunk leaves no copy at Google", async () => {
+  await flow(async (ctx) => {
+    let server;
+    ctx.gemini.queue("POST", UPLOAD, {
+      headers: { "x-goog-upload-url": `${ctx.gemini.baseUrl}${UPLOAD}?upload_id=u1` },
+    });
+    ctx.gemini.queue("POST", UPLOAD, () => {
+      // All three pipes close, as when the client's process is killed: a later write to stdout or stderr fails.
+      for (const pipe of ["stdin", "stdout", "stderr"]) server.child[pipe].destroy();
+      return { delayMs: 300, body: { file: { name: FILE_NAME, uri: "https://x", state: "ACTIVE" } } };
+    });
+    ctx.gemini.queue("DELETE", DELETE, { body: {} });
+    server = launchOn(ctx);
+    try {
+      await server.open();
+      // With a token the server has a progress message to send after the chunk.
+      server.start("absorb", { source: ctx.videoFile() }, { progressToken: "p" });
+      await until(() => server.child.exitCode !== null || server.child.signalCode !== null, "the process ends");
+      assert.equal(ctx.gemini.requestsFor("DELETE", DELETE).length, 1);
+      assert.equal(server.child.exitCode, 0);
+    } finally {
+      if (server.child.exitCode === null && server.child.signalCode === null) server.child.kill("SIGKILL");
+    }
+  }, CHECKED());
+});
 
 test("the process searches and reads the notes folder of the setting", async () => {
   const folder = join(home, "notes");

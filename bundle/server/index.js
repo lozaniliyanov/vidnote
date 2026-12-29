@@ -18,6 +18,10 @@ function log(text) {
   process.stderr.write(`[${NAME} ${new Date().toISOString()}] ${oneLine(mask(String(text), key))}\n`);
 }
 
+// When the client is gone, a log line fails. Without a listener that error would end the process before it has deleted a
+// copy at Google.
+process.stderr.on("error", () => {});
+
 let settings;
 try {
   settings = readConfig(process.env, homedir());
@@ -66,6 +70,6 @@ const server = new McpServer({ name: NAME, version: VERSION });
 registerTools(server, handlers, (text) => mask(text, config.key));
 await server.connect(new StdioServerTransport());
 // A close aborts the calls that run and stops reading stdin. The process then ends by itself once each call has deleted
-// its copy at Google. A second signal ends it at once.
+// its copy at Google. The same signal again ends it at once.
 for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.once(signal, () => server.close());
 log(`started, node ${process.version}, key ${config.key === null ? "not set" : "set"}`);
