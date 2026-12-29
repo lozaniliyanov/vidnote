@@ -5,7 +5,12 @@ import { basename, extname, join } from "node:path";
 import { Failure } from "./failure.js";
 import { localDate, parseJson, replaceFile, writeWhole } from "./util.js";
 
-const fileStem = (path) => basename(path, extname(path)).replace(/[^A-Za-z0-9_-]/gu, "-");
+// Letters, their marks and digits of every script stay, so that two names in Cyrillic do not become one row of dashes.
+// NFC, because macOS can give a letter and its accent as two characters.
+const fileStem = (path) =>
+  basename(path, extname(path))
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{M}\p{N}_-]/gu, "-");
 
 // `source` is the result of parseSource.
 export function noteName(source, now) {
