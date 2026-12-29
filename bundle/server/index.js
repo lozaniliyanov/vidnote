@@ -65,4 +65,7 @@ const handlers = {
 const server = new McpServer({ name: NAME, version: VERSION });
 registerTools(server, handlers, (text) => mask(text, config.key));
 await server.connect(new StdioServerTransport());
+// A close aborts the calls that run and stops reading stdin. The process then ends by itself once each call has deleted
+// its copy at Google. A second signal ends it at once.
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.once(signal, () => server.close());
 log(`started, node ${process.version}, key ${config.key === null ? "not set" : "set"}`);

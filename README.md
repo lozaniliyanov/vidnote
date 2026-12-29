@@ -116,6 +116,9 @@ kept in `.vidnote/state.json` in your home folder.
 The video with its file name, or its link, and your question go to Google's Gemini with your key. For a link, vidnote
 also reads the title, the author, the length and the date from YouTube. The author of vidnote receives nothing.
 
+A video file is uploaded to Google, and vidnote deletes that copy as soon as the call ends, also when you cancel it or
+close the app. When the server is killed at once or the delete fails, Google removes the copy by itself after 48 hours.
+
 On the free tier, Google uses what you send to improve its products, and human reviewers may read it. On a paid key it
 does not use it for that (https://ai.google.dev/gemini-api/terms). The free limits differ by model and reset at midnight
 Pacific time: see yours in Google AI Studio.

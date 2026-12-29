@@ -324,6 +324,34 @@ test("a cancelled absorb asks no other model, writes no note and deletes the cop
   }, CHECKED());
 });
 
+const NO_SIGNALS = process.platform === "win32" && "Windows ends a process at once, with no signal to it";
+
+for (const [what, stop, skip] of [
+  ["SIGTERM", (child) => child.kill("SIGTERM"), NO_SIGNALS],
+  ["SIGINT", (child) => child.kill("SIGINT"), NO_SIGNALS],
+  ["the end of stdin", (child) => child.stdin.end(), false],
+]) {
+  test(`at ${what} the server deletes the copy at Google, then ends`, { skip }, async () => {
+    await flow(async (ctx) => {
+      ctx.queueUpload({ chunks: 1, remove: { delayMs: 200, body: {} } });
+      ctx.gemini.queue("POST", INTERACTIONS, { delayMs: 60_000, body: "" });
+      const server = launchOn(ctx);
+      try {
+        await server.open();
+        server.start("absorb", { source: ctx.videoFile() });
+        await until(() => ctx.sent().length === 1, "the model is asked");
+        stop(server.child);
+        await until(() => server.child.exitCode !== null || server.child.signalCode !== null, "the process ends");
+        assert.equal(server.child.exitCode, 0);
+        assert.equal(ctx.gemini.requestsFor("DELETE", DELETE).length, 1);
+        assert.ok(!server.stderr().includes("was not deleted"), server.stderr());
+      } finally {
+        if (server.child.exitCode === null && server.child.signalCode === null) await server.end();
+      }
+    }, CHECKED());
+  });
+}
+
 test("the process searches and reads the notes folder of the setting", async () => {
   const folder = join(home, "notes");
   mkdirSync(folder);
