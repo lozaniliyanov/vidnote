@@ -27,7 +27,7 @@ function packEntries() {
   assert.ok(existsSync(PACK), "servers/vidnote.mcpb is missing: run npm run pack in bundle/");
   return unzip(["-Z1", PACK])
     .toString("utf8")
-    .split("\n")
+    .split(/\r?\n/)
     .filter((line) => line !== "");
 }
 
