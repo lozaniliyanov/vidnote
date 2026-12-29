@@ -49,6 +49,8 @@ Inside a session, type `/plugin install vidnote --marketplace lozaniliyanov/vidn
 For the chat side of the Claude desktop app on macOS or Windows, download `servers/vidnote.mcpb` from this repository
 and open it with the app. The app brings its own Node.js.
 
+The tests run on Linux, macOS and Windows. On macOS vidnote was not yet tried by hand.
+
 To update: `claude plugin update vidnote@vidnote`.
 
 ## Get a Gemini key
