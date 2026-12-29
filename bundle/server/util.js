@@ -29,7 +29,7 @@ export function localDate(date) {
 }
 
 // Says why a missing notes folder cannot be made with the first note, or gives null when it can. With the folder above it
-// missing too, its drive or network share is probably not connected.
+// missing too, its drive or network share is probably not connected. The path stands last: a long text is cut at its end.
 export async function whyUnreachable(folder) {
   const parent = dirname(folder);
   const missing = await stat(parent).then(
@@ -37,7 +37,7 @@ export async function whyUnreachable(folder) {
     (error) => error.code === "ENOENT",
   );
   return missing
-    ? `${parent} does not exist. Connect the drive or the share, or change the setting notes_folder`
+    ? `the folder above it does not exist. Connect the drive or the share, or change the setting notes_folder. Missing: ${parent}`
     : null;
 }
 

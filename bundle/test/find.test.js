@@ -142,7 +142,7 @@ test("a query with a line break or a NUL character is refused", async () => {
 test("a missing notes folder gives an empty list, a folder that is a file is refused", async () => {
   assert.deepEqual(await hits(join(root, "nothing-here"), "x", 10), []);
   // With the folder above it missing too, a drive or a share is not connected: an empty list would hide the notes.
-  await refusal(searchNotes(join(root, "no-drive", "notes"), "x", 10), /no-drive does not exist/);
+  await refusal(searchNotes(join(root, "no-drive", "notes"), "x", 10), /Missing: .*no-drive/);
   const folder = plant({ "a-file": "x" });
   await refusal(searchNotes(join(folder, "a-file"), "x", 10), /notes folder/);
 });

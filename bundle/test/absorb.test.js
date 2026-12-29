@@ -935,14 +935,14 @@ test("a notes folder that cannot take a note fails at step write before any requ
       "a drive that is not connected",
       () => {},
       (ctx) => ({ notesFolder: join(ctx.home, "no-drive", "notes") }),
-      /no-drive does not exist/,
+      /the folder above it does not exist/,
     ],
     [
-      // A detail is cut at 200 characters, and what the user must do stands at its end.
+      // A detail is cut at 200 characters, and the path must not push out what the user must do.
       "a drive with a long path",
       () => {},
-      (ctx) => ({ notesFolder: join(ctx.home, "d".repeat(50), "notes") }),
-      /change the setting notes_folder$/,
+      (ctx) => ({ notesFolder: join(ctx.home, "d".repeat(200), "notes") }),
+      /change the setting notes_folder\. Missing: /,
     ],
     [
       "a setting that is not absolute",
