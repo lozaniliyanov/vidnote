@@ -17,6 +17,8 @@ jobs:
     defaults:
       run:
         working-directory: bundle
+        # On Windows this is the bash of Git, which brings the unzip that a test needs.
+        shell: bash
     steps:
       # Actions pinned by commit: v7.0.1 and v7.2.0.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
