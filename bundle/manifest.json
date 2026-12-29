@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "vidnote",
   "display_name": "vidnote",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Turns a YouTube link or a video file into a saved Markdown note with your own Gemini key, describes a video without saving anything, and finds the saved notes.",
   "author": { "name": "lozaniliyanov" },
   "repository": { "type": "git", "url": "https://github.com/lozaniliyanov/vidnote" },
