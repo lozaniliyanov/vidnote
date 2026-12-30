@@ -123,8 +123,9 @@ A video file is uploaded to Google, and vidnote deletes that copy as soon as the
 close the app. When the server is killed at once or the delete fails, Google removes the copy by itself after 48 hours.
 
 On the free tier, Google uses what you send to improve its products, and human reviewers may read it. On a paid key it
-does not use it for that (https://ai.google.dev/gemini-api/terms). The free limits differ by model and reset at midnight
-Pacific time: see yours in Google AI Studio.
+does not use it for that. In the European Economic Area, Switzerland and the United Kingdom, Google's terms apply the
+data rules of a paid key to the free tier too (https://ai.google.dev/gemini-api/terms). The free limits differ by model
+and reset at midnight Pacific time: see yours in Google AI Studio.
 
 ## Report a bug
 
@@ -137,9 +138,9 @@ of your notes are never in them.
 - The software is provided as is, with no warranty.
 - You accept Google's terms for the Gemini API. They ask you to be 18 or older, and you answer for your key and for what
   you send. Unlawful content is forbidden.
-- In the European Economic Area, Switzerland and the United Kingdom, Google's terms ask for a paid key: "You may use
-  only Paid Services when making API Clients available to users in the European Economic Area, Switzerland, or the United
-  Kingdom."
+- Google's terms have a rule for whoever offers an app to other people in Europe: "You may use only Paid Services when
+  making API Clients available to users in the European Economic Area, Switzerland, or the United Kingdom." They do not
+  say whether it covers a tool like vidnote, which each user runs with their own key.
 
 ## Thanks
 
